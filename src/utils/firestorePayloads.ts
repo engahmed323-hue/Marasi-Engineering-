@@ -1,6 +1,8 @@
 import {
+  CatalogItem,
   CompanySettings,
   CustomerInfo,
+  MainCategory,
   RfqLineItem,
   RfqQuoteRecord,
 } from '../types/store';
@@ -10,6 +12,9 @@ import {
 } from './rfqLogic';
 
 export const ADMIN_OWNER_EMAIL = 'eng.ahmed323@gmail.com';
+export const MAX_LOGO_IMAGE_CHARS = 160_000;
+export const MAX_WATERMARK_IMAGE_CHARS = 220_000;
+export const MAX_CATALOG_IMAGE_CHARS = 160_000;
 
 export function isVerifiedOwnerEmail(email: string | null | undefined, verified: boolean): boolean {
   return Boolean(
@@ -25,6 +30,13 @@ export function clampString(value: unknown, maxLen: number): string {
 export function clampCloudId(value: string, fallbackPrefix: string): string {
   const cleaned = value.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
   return cleaned.length > 0 ? cleaned : `${fallbackPrefix}-${Date.now()}`;
+}
+
+export function sanitizeCloudImageField(value: unknown, maxChars: number): string {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > maxChars) return '';
+  return trimmed;
 }
 
 export function sanitizeLineItemForCloud(
@@ -105,7 +117,8 @@ export function buildAdminQuoteCloudUpdatePayload(
 
 export function buildPublicSettingsCloudPayload(
   settings: CompanySettings,
-  timestampValue: unknown
+  timestampValue: unknown,
+  media?: { logoImage?: string; watermarkImage?: string }
 ): Record<string, unknown> {
   const mobileNumbers = getEffectiveMobileNumbers(settings)
     .slice(0, 12)
@@ -116,7 +129,7 @@ export function buildPublicSettingsCloudPayload(
     .map((n) => clampString(n, 40))
     .filter(Boolean);
 
-  return {
+  const payload: Record<string, unknown> = {
     companyNameAr: clampString(settings.companyNameAr, 200) || 'مراسي للخدمات الهندسية والتوريدات',
     companyNameEn:
       clampString(settings.companyNameEn, 200) || 'Marasi Engineering Services & Supplies',
@@ -137,4 +150,63 @@ export function buildPublicSettingsCloudPayload(
     termsEn: clampString(settings.termsEn, 3000),
     updatedAt: timestampValue,
   };
+
+  if (media?.logoImage !== undefined) {
+    const safeLogo = sanitizeCloudImageField(media.logoImage, MAX_LOGO_IMAGE_CHARS);
+    if (safeLogo) payload.logoImage = safeLogo;
+  }
+  if (media?.watermarkImage !== undefined) {
+    const safeWm = sanitizeCloudImageField(media.watermarkImage, MAX_WATERMARK_IMAGE_CHARS);
+    if (safeWm) payload.watermarkImage = safeWm;
+  }
+
+  return payload;
+}
+
+export function buildCatalogCategoryCloudPayload(
+  category: MainCategory,
+  sortOrder: number,
+  timestampValue: unknown,
+  safeImage: string
+): Record<string, unknown> {
+  const safeId = clampCloudId(category.id, 'cat');
+  const safeSort = Math.max(0, Math.min(10_000, Number.isFinite(sortOrder) ? sortOrder : 1));
+  return {
+    id: safeId,
+    nameAr: clampString(category.nameAr, 200) || 'قسم رئيسي',
+    nameEn: clampString(category.nameEn, 200),
+    descriptionAr: clampString(category.descriptionAr, 1000),
+    descriptionEn: clampString(category.descriptionEn, 1000),
+    image: sanitizeCloudImageField(safeImage, MAX_CATALOG_IMAGE_CHARS),
+    sortOrder: safeSort,
+    updatedAt: timestampValue,
+  };
+}
+
+export function buildCatalogItemCloudPayload(
+  item: CatalogItem,
+  sortOrder: number,
+  timestampValue: unknown,
+  safeImage: string
+): Record<string, unknown> {
+  const safeId = clampCloudId(item.id, 'item');
+  const safeCatId = clampCloudId(item.mainCategoryId, 'cat');
+  const safeSort = Math.max(0, Math.min(10_000, Number.isFinite(sortOrder) ? sortOrder : 1));
+  const payload: Record<string, unknown> = {
+    id: safeId,
+    mainCategoryId: safeCatId,
+    nameAr: clampString(item.nameAr, 300) || 'بند جديد',
+    nameEn: clampString(item.nameEn, 300),
+    techTermEn: clampString(item.techTermEn, 200),
+    descriptionAr: clampString(item.descriptionAr, 1500),
+    descriptionEn: clampString(item.descriptionEn, 1500),
+    unitAr: clampString(item.unitAr, 60),
+    unitEn: clampString(item.unitEn, 60),
+    image: sanitizeCloudImageField(safeImage, MAX_CATALOG_IMAGE_CHARS),
+    sortOrder: safeSort,
+    updatedAt: timestampValue,
+  };
+  if (item.notesAr) payload.notesAr = clampString(item.notesAr, 600);
+  if (item.notesEn) payload.notesEn = clampString(item.notesEn, 600);
+  return payload;
 }

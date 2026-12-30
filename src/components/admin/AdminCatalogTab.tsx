@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, ImagePlus, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Cloud, ImagePlus, Plus, Trash2 } from 'lucide-react';
 import { readImageFileAsDataUrl } from '../../utils/imageUpload';
 import { reorderList } from '../../utils/rfqLogic';
 import { CatalogItem, Language, MainCategory } from '../../types/store';
@@ -9,6 +9,9 @@ interface AdminCatalogTabProps {
   lang: Language;
   mainCategories: MainCategory[];
   items: CatalogItem[];
+  isCloudAdmin: boolean;
+  isPublishingCatalog: boolean;
+  onPublishCatalog: () => Promise<void>;
   onSaveCategories: (categories: MainCategory[]) => void;
   onSaveItems: (items: CatalogItem[]) => void;
   onNotify: (msg: string) => void;
@@ -18,6 +21,9 @@ export function AdminCatalogTab({
   lang,
   mainCategories,
   items,
+  isCloudAdmin,
+  isPublishingCatalog,
+  onPublishCatalog,
   onSaveCategories,
   onSaveItems,
   onNotify,
@@ -125,30 +131,58 @@ export function AdminCatalogTab({
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-2 border-b border-[#E2E2DC] pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E2DC] pb-3">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSection('categories')}
+            className={`px-3.5 py-2 text-xs font-semibold rounded-sm cursor-pointer ${
+              section === 'categories'
+                ? 'bg-[#141413] text-white'
+                : 'bg-white border border-[#E2E2DC] text-[#5F5F59] hover:text-[#141413]'
+            }`}
+          >
+            {isEn ? `Main Departments (${sortedCategories.length})` : `الأقسام الرئيسية (${sortedCategories.length})`}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('items')}
+            className={`px-3.5 py-2 text-xs font-semibold rounded-sm cursor-pointer ${
+              section === 'items'
+                ? 'bg-[#141413] text-white'
+                : 'bg-white border border-[#E2E2DC] text-[#5F5F59] hover:text-[#141413]'
+            }`}
+          >
+            {isEn ? `Sub-items (${items.length})` : `الأقسام الفرعية والبنود (${items.length})`}
+          </button>
+        </div>
+
         <button
           type="button"
-          onClick={() => setSection('categories')}
-          className={`px-3.5 py-2 text-xs font-semibold rounded-sm cursor-pointer ${
-            section === 'categories'
-              ? 'bg-[#141413] text-white'
-              : 'bg-white border border-[#E2E2DC] text-[#5F5F59] hover:text-[#141413]'
-          }`}
+          disabled={!isCloudAdmin || isPublishingCatalog}
+          onClick={() => void onPublishCatalog()}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#2F4838] text-white text-xs font-medium rounded-sm hover:bg-[#24382B] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
         >
-          {isEn ? `Main Departments (${sortedCategories.length})` : `الأقسام الرئيسية (${sortedCategories.length})`}
-        </button>
-        <button
-          type="button"
-          onClick={() => setSection('items')}
-          className={`px-3.5 py-2 text-xs font-semibold rounded-sm cursor-pointer ${
-            section === 'items'
-              ? 'bg-[#141413] text-white'
-              : 'bg-white border border-[#E2E2DC] text-[#5F5F59] hover:text-[#141413]'
-          }`}
-        >
-          {isEn ? `Sub-items (${items.length})` : `الأقسام الفرعية والبنود (${items.length})`}
+          <Cloud className="w-3.5 h-3.5" />
+          <span>
+            {isPublishingCatalog
+              ? isEn
+                ? 'Publishing...'
+                : 'جارٍ النشر...'
+              : isEn
+                ? 'Publish Catalog to All Apps'
+                : 'نشر الأقسام والبنود والصور للجميع'}
+          </span>
         </button>
       </div>
+
+      {!isCloudAdmin && (
+        <p className="text-[11px] text-[#5F5F59] leading-relaxed bg-[#F2F2EE] border border-[#E2E2DC] rounded-sm px-3.5 py-2">
+          {isEn
+            ? 'Connect Google above to publish new departments, sub-items, and uploaded images directly to all customers.'
+            : 'اربط حساب جوجل بالأعلى لنشر أي قسم رئيسي أو فرعي أو صورة جديدة مباشرة لتطبيقات العملاء.'}
+        </p>
+      )}
 
       {section === 'categories' ? (
         <div className="space-y-4">

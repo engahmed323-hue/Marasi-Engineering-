@@ -31,7 +31,9 @@ import {
   checkIsCloudAdmin,
   createAdminQuoteInCloud,
   deleteAdminQuoteInCloud,
+  loadPublicCatalog,
   loadPublicSiteSettings,
+  publishPublicCatalog,
   savePublicSiteSettings,
   submitClientQuoteToCloud,
   subscribeToAdminQuotes,
@@ -81,10 +83,14 @@ export default function App() {
   });
   const isEn = lang === 'en';
 
-  const [settings, setSettings] = useState<CompanySettings>(() => ({
-    ...DEFAULT_SETTINGS,
-    ...readStorage<Partial<CompanySettings>>(STORAGE_KEYS.settings, {}),
-  }));
+  const [settings, setSettings] = useState<CompanySettings>(() => {
+    const saved = readStorage<Partial<CompanySettings>>(STORAGE_KEYS.settings, {});
+    const merged = { ...DEFAULT_SETTINGS, ...saved };
+    if (merged.logoImage && merged.logoImage.includes('marasi_logo_icon_')) {
+      merged.logoImage = './icon.jpg';
+    }
+    return merged;
+  });
 
   const [mainCategories, setMainCategories] = useState<MainCategory[]>(() => {
     const saved = readStorage<MainCategory[]>(STORAGE_KEYS.categories, DEFAULT_MAIN_CATEGORIES);
@@ -118,6 +124,7 @@ export default function App() {
   const [isCloudAdmin, setIsCloudAdmin] = useState(false);
   const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
   const [isPublishingSettings, setIsPublishingSettings] = useState(false);
+  const [isPublishingCatalog, setIsPublishingCatalog] = useState(false);
   const [lastSubmitSyncState, setLastSubmitSyncState] = useState<
     'idle' | 'syncing' | 'synced' | 'offline'
   >('idle');
@@ -170,12 +177,33 @@ export default function App() {
   useEffect(() => writeStorage(STORAGE_KEYS.rfqCart, rfqCart), [rfqCart]);
   useEffect(() => writeStorage(STORAGE_KEYS.quotes, quotes), [quotes]);
 
-  // Load published company contact details once on mount
+  // Load published company settings, logo, and catalog once on mount
   useEffect(() => {
     let active = true;
     void loadPublicSiteSettings().then((remote) => {
       if (!active || !remote) return;
       setSettings((prev) => ({ ...prev, ...remote }));
+    });
+    void loadPublicCatalog().then((remoteCatalog) => {
+      if (!active || !remoteCatalog) return;
+      if (remoteCatalog.categories.length > 0) {
+        setMainCategories((prev) => {
+          const prevImages = new Map(prev.map((c) => [c.id, c.image]));
+          return remoteCatalog.categories.map((cat) => ({
+            ...cat,
+            image: cat.image || prevImages.get(cat.id) || '',
+          }));
+        });
+      }
+      if (remoteCatalog.items.length > 0) {
+        setItems((prev) => {
+          const prevImages = new Map(prev.map((it) => [it.id, it.image]));
+          return remoteCatalog.items.map((item) => ({
+            ...item,
+            image: item.image || prevImages.get(item.id) || '',
+          }));
+        });
+      }
     });
     return () => {
       active = false;
@@ -577,11 +605,35 @@ export default function App() {
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         return { ok: false };
       }
+      if (code === 'auth/popup-blocked') {
+        return {
+          ok: false,
+          error: isEn
+            ? 'The browser blocked the sign-in popup. Please allow popups for this site and try again.'
+            : 'المتصفح منع فتح نافذة تسجيل الدخول. اسمح بالنوافذ المنبثقة لهذا الموقع وجرّب مرة أخرى.',
+        };
+      }
+      if (code === 'auth/unauthorized-domain') {
+        return {
+          ok: false,
+          error: isEn
+            ? `This domain (${window.location.hostname}) is not authorized in Firebase Auth.`
+            : `هذا الرابط (${window.location.hostname}) غير مضاف في النطاقات المسموح بها في Firebase.`,
+        };
+      }
+      if (code === 'auth/network-request-failed') {
+        return {
+          ok: false,
+          error: isEn
+            ? 'Network error during Google sign-in. Please check your internet connection.'
+            : 'تعذر الاتصال بالإنترنت أثناء تسجيل الدخول بحساب جوجل.',
+        };
+      }
       return {
         ok: false,
         error: isEn
-          ? 'Google sign-in failed. Please allow popups and try again.'
-          : 'تعذر تسجيل الدخول بحساب جوجل. يرجى السماح بالنوافذ المنبثقة والمحاولة مرة أخرى.',
+          ? `Google sign-in failed${code ? ` (${code})` : ''}. Please open in Chrome/Safari and try again.`
+          : `تعذر تسجيل الدخول بحساب جوجل${code ? ` (${code})` : ''}. جرّب فتح الموقع في متصفح Chrome أو Safari والمحاولة مرة أخرى.`,
       };
     }
   };
@@ -593,8 +645,8 @@ export default function App() {
       await savePublicSiteSettings(settings);
       showToast(
         isEn
-          ? 'Company contact info published to all apps.'
-          : 'تم نشر بيانات الشركة والتواصل لجميع العملاء بنجاح.'
+          ? 'Company info & logo published to all apps.'
+          : 'تم نشر بيانات الشركة والشعار لجميع العملاء بنجاح.'
       );
     } catch {
       showToast(
@@ -604,6 +656,27 @@ export default function App() {
       );
     } finally {
       setIsPublishingSettings(false);
+    }
+  };
+
+  const handlePublishCatalog = async () => {
+    if (!isCloudAdmin) return;
+    setIsPublishingCatalog(true);
+    try {
+      await publishPublicCatalog(mainCategories, items);
+      showToast(
+        isEn
+          ? 'Departments, items, and images published to all apps.'
+          : 'تم نشر الأقسام الرئيسية والفرعية والصور لجميع تطبيقات العملاء بنجاح.'
+      );
+    } catch {
+      showToast(
+        isEn
+          ? 'Failed to publish catalog. Please retry.'
+          : 'تعذر نشر الأقسام والبنود سحابياً. يرجى المحاولة مرة أخرى.'
+      );
+    } finally {
+      setIsPublishingCatalog(false);
     }
   };
 
@@ -823,8 +896,10 @@ export default function App() {
         cloudUserEmail={cloudUserEmail}
         cloudSyncError={cloudSyncError}
         isPublishingSettings={isPublishingSettings}
+        isPublishingCatalog={isPublishingCatalog}
         onGoogleSignIn={handleGoogleSignIn}
         onPublishSettings={handlePublishSettings}
+        onPublishCatalog={handlePublishCatalog}
         onClose={() => {
           flushPendingQuoteUpdates();
           setIsAdminOpen(false);

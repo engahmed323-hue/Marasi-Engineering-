@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CompanySettings, RfqQuoteRecord } from '../types/store.ts';
 import {
+  buildCatalogCategoryCloudPayload,
+  buildCatalogItemCloudPayload,
   buildClientQuoteCloudPayload,
   buildPublicSettingsCloudPayload,
   isVerifiedOwnerEmail,
+  MAX_LOGO_IMAGE_CHARS,
   sanitizeLineItemForCloud,
 } from './firestorePayloads.ts';
 
@@ -22,8 +25,8 @@ const SAMPLE_SETTINGS: CompanySettings = {
   whatsappNumber: '201000000000',
   currencyAr: 'ج.م',
   currencyEn: 'EGP',
-  logoImage: 'data:image/png;base64,HUGE',
-  watermarkImage: 'data:image/jpeg;base64,HUGE',
+  logoImage: './icon.jpg',
+  watermarkImage: 'https://example.com/bg.jpg',
   preambleAr: 'دباجة',
   preambleEn: 'Preamble',
   termsAr: 'شروط',
@@ -98,19 +101,73 @@ test('buildClientQuoteCloudPayload forces pending status, client source, zero su
   assert.equal((payload.items as Record<string, unknown>[])[0].unitPrice, null);
 });
 
-test('buildPublicSettingsCloudPayload excludes base64 images and bounds arrays', () => {
-  const payload = buildPublicSettingsCloudPayload(
+test('buildPublicSettingsCloudPayload allows bounded images, drops oversized blobs, and bounds arrays', () => {
+  const okPayload = buildPublicSettingsCloudPayload(
     {
       ...SAMPLE_SETTINGS,
       mobileNumbers: Array.from({ length: 20 }, (_, i) => `010000000${i}`),
       whatsappNumbers: ['201000000000', '  '],
     },
-    'SERVER_TS'
+    'SERVER_TS',
+    {
+      logoImage: './icon.jpg',
+      watermarkImage: 'X'.repeat(300_000),
+    }
   );
 
-  assert.equal('logoImage' in payload, false);
-  assert.equal('watermarkImage' in payload, false);
-  assert.equal((payload.mobileNumbers as string[]).length, 12);
-  assert.deepEqual(payload.whatsappNumbers, ['201000000000']);
-  assert.equal(payload.updatedAt, 'SERVER_TS');
+  assert.equal(okPayload.logoImage, './icon.jpg');
+  assert.equal('watermarkImage' in okPayload, false);
+  assert.equal((okPayload.mobileNumbers as string[]).length, 12);
+  assert.deepEqual(okPayload.whatsappNumbers, ['201000000000']);
+  assert.equal(okPayload.updatedAt, 'SERVER_TS');
+
+  const droppedLogo = buildPublicSettingsCloudPayload(SAMPLE_SETTINGS, 'SERVER_TS', {
+    logoImage: 'A'.repeat(MAX_LOGO_IMAGE_CHARS + 10),
+  });
+  assert.equal('logoImage' in droppedLogo, false);
+});
+
+test('catalog payload builders clamp IDs, bounds, and images cleanly', () => {
+  const cat = buildCatalogCategoryCloudPayload(
+    {
+      id: 'cat new!',
+      nameAr: 'قسم جديد',
+      nameEn: 'New Dept',
+      descriptionAr: 'وصف',
+      descriptionEn: 'Desc',
+      image: './icon.jpg',
+      sortOrder: 1,
+    },
+    3,
+    'SERVER_TS',
+    './icon.jpg'
+  );
+  assert.equal(cat.id, 'cat-new-');
+  assert.equal(cat.sortOrder, 3);
+  assert.equal(cat.image, './icon.jpg');
+
+  const item = buildCatalogItemCloudPayload(
+    {
+      id: 'item 1!',
+      mainCategoryId: 'cat new!',
+      nameAr: 'بند جديد',
+      nameEn: 'New Item',
+      techTermEn: 'Spec',
+      descriptionAr: 'تفاصيل',
+      descriptionEn: 'Details',
+      unitAr: 'عدد',
+      unitEn: 'Unit',
+      image: 'X'.repeat(200_000),
+      sortOrder: 1,
+      notesAr: 'ملاحظة',
+    },
+    1,
+    'SERVER_TS',
+    'X'.repeat(200_000)
+  );
+  assert.equal(item.id, 'item-1-');
+  assert.equal(item.mainCategoryId, 'cat-new-');
+  assert.equal(item.image, '');
+  assert.equal(item.notesAr, 'ملاحظة');
+  assert.equal('notesEn' in item, false);
 });

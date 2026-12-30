@@ -24,8 +24,10 @@ interface AdminDrawerProps {
   cloudUserEmail: string | null;
   cloudSyncError: string | null;
   isPublishingSettings: boolean;
+  isPublishingCatalog: boolean;
   onGoogleSignIn: () => Promise<{ ok: boolean; error?: string }>;
   onPublishSettings: () => Promise<void>;
+  onPublishCatalog: () => Promise<void>;
   onClose: () => void;
   onLock: () => void;
   onUpdateSettings: (patch: Partial<CompanySettings>) => void;
@@ -53,8 +55,10 @@ export function AdminDrawer({
   cloudUserEmail,
   cloudSyncError,
   isPublishingSettings,
+  isPublishingCatalog,
   onGoogleSignIn,
   onPublishSettings,
+  onPublishCatalog,
   onClose,
   onLock,
   onUpdateSettings,
@@ -228,6 +232,9 @@ export function AdminDrawer({
               lang={lang}
               mainCategories={mainCategories}
               items={items}
+              isCloudAdmin={isCloudAdmin}
+              isPublishingCatalog={isPublishingCatalog}
+              onPublishCatalog={onPublishCatalog}
               onSaveCategories={onSaveCategories}
               onSaveItems={onSaveItems}
               onNotify={onNotify}

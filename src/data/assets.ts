@@ -1,4 +1,3 @@
-import marasiLogoImg from '../assets/images/marasi_logo_icon_1798566563204.jpg';
 import heroIndustrialImg from '../assets/images/hero_industrial_watermark_1798566563331.jpg';
 import engServicesImg from '../assets/images/cat_engineering_services_1798566564275.jpg';
 import suppliesImg from '../assets/images/cat_industrial_supplies_1798566564179.jpg';
@@ -6,7 +5,7 @@ import heatExchangerImg from '../assets/images/service_heat_exchanger_1798566563
 import babbittBearingImg from '../assets/images/service_babbitt_bearing_1798566564904.jpg';
 
 export const MARASI_ASSETS = {
-  logo: marasiLogoImg,
+  logo: './icon.jpg',
   heroWatermark: heroIndustrialImg,
   engineeringCategory: engServicesImg,
   suppliesCategory: suppliesImg,

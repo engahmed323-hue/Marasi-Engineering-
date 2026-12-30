@@ -3,6 +3,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -11,22 +12,31 @@ import {
   setDoc,
   Timestamp,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { CompanySettings, RfqLineItem, RfqQuoteRecord } from '../types/store';
+import { CatalogItem, CompanySettings, MainCategory, RfqLineItem, RfqQuoteRecord } from '../types/store';
 import {
   buildAdminQuoteCloudUpdatePayload,
+  buildCatalogCategoryCloudPayload,
+  buildCatalogItemCloudPayload,
   buildClientQuoteCloudPayload,
   buildPublicSettingsCloudPayload,
   clampCloudId,
   isVerifiedOwnerEmail,
+  MAX_CATALOG_IMAGE_CHARS,
+  MAX_LOGO_IMAGE_CHARS,
+  MAX_WATERMARK_IMAGE_CHARS,
 } from './firestorePayloads';
+import { compressDataUrlForCloud } from './imageUpload';
 
 export { isVerifiedOwnerEmail };
 
 export const QUOTES_COLLECTION = 'rfq_quotes';
 export const SETTINGS_COLLECTION = 'site_settings';
 export const SETTINGS_DOC_ID = 'company';
+export const CATEGORIES_COLLECTION = 'catalog_categories';
+export const ITEMS_COLLECTION = 'catalog_items';
 
 export async function checkIsCloudAdmin(
   uid: string,
@@ -191,6 +201,14 @@ export function subscribeToAdminQuotes(
   );
 }
 
+function isPublishableImageUrl(src: string): boolean {
+  if (!src) return false;
+  if (src.startsWith('data:image/')) return true;
+  if (src.startsWith('https://') || src.startsWith('http://')) return true;
+  if (src.startsWith('./')) return true;
+  return false;
+}
+
 export async function loadPublicSiteSettings(): Promise<Partial<CompanySettings> | null> {
   const path = `${SETTINGS_COLLECTION}/${SETTINGS_DOC_ID}`;
   try {
@@ -214,9 +232,11 @@ export async function loadPublicSiteSettings(): Promise<Partial<CompanySettings>
       'preambleEn',
       'termsAr',
       'termsEn',
+      'logoImage',
+      'watermarkImage',
     ];
     for (const key of stringFields) {
-      if (typeof raw[key] === 'string') {
+      if (typeof raw[key] === 'string' && (key !== 'logoImage' && key !== 'watermarkImage' ? true : raw[key].length > 0)) {
         (patch as Record<string, unknown>)[key] = raw[key];
       }
     }
@@ -236,11 +256,138 @@ export async function loadPublicSiteSettings(): Promise<Partial<CompanySettings>
 export async function savePublicSiteSettings(settings: CompanySettings): Promise<void> {
   const path = `${SETTINGS_COLLECTION}/${SETTINGS_DOC_ID}`;
   try {
+    const media: { logoImage?: string; watermarkImage?: string } = {};
+    if (isPublishableImageUrl(settings.logoImage)) {
+      media.logoImage = await compressDataUrlForCloud(
+        settings.logoImage,
+        512,
+        MAX_LOGO_IMAGE_CHARS
+      );
+    }
+    if (isPublishableImageUrl(settings.watermarkImage)) {
+      media.watermarkImage = await compressDataUrlForCloud(
+        settings.watermarkImage,
+        960,
+        MAX_WATERMARK_IMAGE_CHARS
+      );
+    }
+
     await setDoc(
       doc(db, SETTINGS_COLLECTION, SETTINGS_DOC_ID),
-      buildPublicSettingsCloudPayload(settings, serverTimestamp())
+      buildPublicSettingsCloudPayload(settings, serverTimestamp(), media)
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function loadPublicCatalog(): Promise<{
+  categories: MainCategory[];
+  items: CatalogItem[];
+} | null> {
+  try {
+    const [catSnap, itemSnap] = await Promise.all([
+      getDocs(query(collection(db, CATEGORIES_COLLECTION), orderBy('sortOrder', 'asc'), limit(50))),
+      getDocs(query(collection(db, ITEMS_COLLECTION), orderBy('sortOrder', 'asc'), limit(200))),
+    ]);
+
+    const categories: MainCategory[] = catSnap.docs.map((d) => {
+      const raw = d.data() as Record<string, unknown>;
+      return {
+        id: typeof raw.id === 'string' ? raw.id : d.id,
+        nameAr: typeof raw.nameAr === 'string' ? raw.nameAr : '',
+        nameEn: typeof raw.nameEn === 'string' ? raw.nameEn : '',
+        descriptionAr: typeof raw.descriptionAr === 'string' ? raw.descriptionAr : '',
+        descriptionEn: typeof raw.descriptionEn === 'string' ? raw.descriptionEn : '',
+        image: typeof raw.image === 'string' ? raw.image : '',
+        sortOrder: typeof raw.sortOrder === 'number' ? raw.sortOrder : 1,
+      };
+    });
+
+    const items: CatalogItem[] = itemSnap.docs.map((d) => {
+      const raw = d.data() as Record<string, unknown>;
+      return {
+        id: typeof raw.id === 'string' ? raw.id : d.id,
+        mainCategoryId: typeof raw.mainCategoryId === 'string' ? raw.mainCategoryId : '',
+        nameAr: typeof raw.nameAr === 'string' ? raw.nameAr : '',
+        nameEn: typeof raw.nameEn === 'string' ? raw.nameEn : '',
+        techTermEn: typeof raw.techTermEn === 'string' ? raw.techTermEn : '',
+        descriptionAr: typeof raw.descriptionAr === 'string' ? raw.descriptionAr : '',
+        descriptionEn: typeof raw.descriptionEn === 'string' ? raw.descriptionEn : '',
+        unitAr: typeof raw.unitAr === 'string' ? raw.unitAr : '',
+        unitEn: typeof raw.unitEn === 'string' ? raw.unitEn : '',
+        image: typeof raw.image === 'string' ? raw.image : '',
+        sortOrder: typeof raw.sortOrder === 'number' ? raw.sortOrder : 1,
+        notesAr: typeof raw.notesAr === 'string' ? raw.notesAr : undefined,
+        notesEn: typeof raw.notesEn === 'string' ? raw.notesEn : undefined,
+      };
+    });
+
+    if (categories.length === 0 && items.length === 0) {
+      return null;
+    }
+
+    return { categories, items };
+  } catch (error) {
+    console.warn('Could not load published catalog:', error);
+    return null;
+  }
+}
+
+export async function publishPublicCatalog(
+  categories: MainCategory[],
+  items: CatalogItem[]
+): Promise<void> {
+  try {
+    const [existingCatsSnap, existingItemsSnap] = await Promise.all([
+      getDocs(query(collection(db, CATEGORIES_COLLECTION), limit(100))),
+      getDocs(query(collection(db, ITEMS_COLLECTION), limit(300))),
+    ]);
+
+    const nextCatIds = new Set(categories.map((c) => clampCloudId(c.id, 'cat')));
+    const nextItemIds = new Set(items.map((it) => clampCloudId(it.id, 'item')));
+    const ts = serverTimestamp();
+
+    const batch = writeBatch(db);
+
+    for (let i = 0; i < categories.length; i++) {
+      const cat = categories[i];
+      const safeId = clampCloudId(cat.id, 'cat');
+      const safeImage = isPublishableImageUrl(cat.image)
+        ? await compressDataUrlForCloud(cat.image, 640, MAX_CATALOG_IMAGE_CHARS)
+        : '';
+      batch.set(
+        doc(db, CATEGORIES_COLLECTION, safeId),
+        buildCatalogCategoryCloudPayload(cat, i + 1, ts, safeImage)
+      );
+    }
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const safeId = clampCloudId(item.id, 'item');
+      const safeImage = isPublishableImageUrl(item.image)
+        ? await compressDataUrlForCloud(item.image, 640, MAX_CATALOG_IMAGE_CHARS)
+        : '';
+      batch.set(
+        doc(db, ITEMS_COLLECTION, safeId),
+        buildCatalogItemCloudPayload(item, i + 1, ts, safeImage)
+      );
+    }
+
+    for (const d of existingCatsSnap.docs) {
+      if (!nextCatIds.has(d.id)) {
+        batch.delete(doc(db, CATEGORIES_COLLECTION, d.id));
+      }
+    }
+
+    for (const d of existingItemsSnap.docs) {
+      if (!nextItemIds.has(d.id)) {
+        batch.delete(doc(db, ITEMS_COLLECTION, d.id));
+      }
+    }
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `${CATEGORIES_COLLECTION}/${ITEMS_COLLECTION}`);
   }
 }

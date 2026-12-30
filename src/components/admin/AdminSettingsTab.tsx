@@ -375,11 +375,11 @@ export function AdminSettingsTab({
           <p className="text-[11px] text-[#5F5F59] leading-relaxed max-w-[44ch]">
             {isCloudAdmin
               ? isEn
-                ? 'Publish email, landline, mobile, WhatsApp, and A4 terms so all customer apps update automatically.'
-                : 'انشر الإيميل والأرضي وأرقام المحمول والواتساب والشروط لتصل تلقائياً لجميع العملاء.'
+                ? 'Publish email, phones, WhatsApp, logo, watermark, and A4 terms so all customer apps update automatically.'
+                : 'انشر الإيميل وأرقام التواصل والشعار والخلفية والشروط لتتحدّث فوراً على تطبيقات كل العملاء.'
               : isEn
-                ? 'Connect Google above to publish contact updates to all installed apps.'
-                : 'اربط حساب جوجل بالأعلى لنشر تحديثات بيانات التواصل لجميع العملاء.'}
+                ? 'Connect Google above to publish contact and logo updates to all installed apps.'
+                : 'اربط حساب جوجل بالأعلى لنشر تحديثات بيانات التواصل والشعار لجميع العملاء.'}
           </p>
           <button
             type="button"

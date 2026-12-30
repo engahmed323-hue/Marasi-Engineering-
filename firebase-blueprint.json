@@ -162,6 +162,16 @@
           "type": "string",
           "maxLength": 3000
         },
+        "logoImage": {
+          "type": "string",
+          "maxLength": 160000,
+          "description": "Relative path, https URL, or compressed JPEG/PNG data URI for company logo."
+        },
+        "watermarkImage": {
+          "type": "string",
+          "maxLength": 220000,
+          "description": "Relative path, https URL, or compressed JPEG data URI for watermark background."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"
@@ -185,6 +195,66 @@
         "preambleEn",
         "termsAr",
         "termsEn",
+        "updatedAt"
+      ]
+    },
+    "CatalogCategory": {
+      "title": "Main Department Category",
+      "description": "Public storefront main department visible to all web and mobile customers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nameAr": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "nameEn": { "type": "string", "maxLength": 200 },
+        "descriptionAr": { "type": "string", "maxLength": 1000 },
+        "descriptionEn": { "type": "string", "maxLength": 1000 },
+        "image": { "type": "string", "maxLength": 160000 },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "nameAr",
+        "nameEn",
+        "descriptionAr",
+        "descriptionEn",
+        "image",
+        "sortOrder",
+        "updatedAt"
+      ]
+    },
+    "CatalogItem": {
+      "title": "Sub-Item or Engineering Service",
+      "description": "Public storefront sub-item belonging to a main department.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mainCategoryId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nameAr": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "nameEn": { "type": "string", "maxLength": 300 },
+        "techTermEn": { "type": "string", "maxLength": 200 },
+        "descriptionAr": { "type": "string", "maxLength": 1500 },
+        "descriptionEn": { "type": "string", "maxLength": 1500 },
+        "unitAr": { "type": "string", "maxLength": 60 },
+        "unitEn": { "type": "string", "maxLength": 60 },
+        "image": { "type": "string", "maxLength": 160000 },
+        "sortOrder": { "type": "number" },
+        "notesAr": { "type": "string", "maxLength": 600 },
+        "notesEn": { "type": "string", "maxLength": 600 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "mainCategoryId",
+        "nameAr",
+        "nameEn",
+        "techTermEn",
+        "descriptionAr",
+        "descriptionEn",
+        "unitAr",
+        "unitEn",
+        "image",
+        "sortOrder",
         "updatedAt"
       ]
     },
@@ -213,6 +283,14 @@
     "/site_settings/{docId}": {
       "schema": { "$ref": "#/entities/SiteSettings" },
       "description": "Single public company configuration document at /site_settings/company (public get, admin write)."
+    },
+    "/catalog_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/CatalogCategory" },
+      "description": "Published main departments visible to all customers (public read, admin write)."
+    },
+    "/catalog_items/{itemId}": {
+      "schema": { "$ref": "#/entities/CatalogItem" },
+      "description": "Published sub-items and services visible to all customers (public read, admin write)."
     },
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminUser" },

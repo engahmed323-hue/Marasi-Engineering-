@@ -168,6 +168,8 @@ service cloud.firestore {
           'preambleEn',
           'termsAr',
           'termsEn',
+          'logoImage',
+          'watermarkImage',
           'updatedAt'
         ]) &&
         isBoundedString(data.companyNameAr, 1, 200) &&
@@ -187,6 +189,94 @@ service cloud.firestore {
         isBoundedString(data.preambleEn, 0, 2000) &&
         isBoundedString(data.termsAr, 0, 3000) &&
         isBoundedString(data.termsEn, 0, 3000) &&
+        (!('logoImage' in data) || isBoundedString(data.logoImage, 0, 160000)) &&
+        (!('watermarkImage' in data) || isBoundedString(data.watermarkImage, 0, 220000)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCatalogCategory(data, categoryId) {
+      return data is map &&
+        data.keys().hasAll([
+          'id',
+          'nameAr',
+          'nameEn',
+          'descriptionAr',
+          'descriptionEn',
+          'image',
+          'sortOrder',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'nameAr',
+          'nameEn',
+          'descriptionAr',
+          'descriptionEn',
+          'image',
+          'sortOrder',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == categoryId &&
+        isBoundedString(data.nameAr, 1, 200) &&
+        isBoundedString(data.nameEn, 0, 200) &&
+        isBoundedString(data.descriptionAr, 0, 1000) &&
+        isBoundedString(data.descriptionEn, 0, 1000) &&
+        isBoundedString(data.image, 0, 160000) &&
+        (data.sortOrder is int || data.sortOrder is float) &&
+        data.sortOrder >= 0 &&
+        data.sortOrder <= 10000 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCatalogItem(data, itemId) {
+      return data is map &&
+        data.keys().hasAll([
+          'id',
+          'mainCategoryId',
+          'nameAr',
+          'nameEn',
+          'techTermEn',
+          'descriptionAr',
+          'descriptionEn',
+          'unitAr',
+          'unitEn',
+          'image',
+          'sortOrder',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'mainCategoryId',
+          'nameAr',
+          'nameEn',
+          'techTermEn',
+          'descriptionAr',
+          'descriptionEn',
+          'unitAr',
+          'unitEn',
+          'image',
+          'sortOrder',
+          'notesAr',
+          'notesEn',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == itemId &&
+        isValidId(data.mainCategoryId) &&
+        isBoundedString(data.nameAr, 1, 300) &&
+        isBoundedString(data.nameEn, 0, 300) &&
+        isBoundedString(data.techTermEn, 0, 200) &&
+        isBoundedString(data.descriptionAr, 0, 1500) &&
+        isBoundedString(data.descriptionEn, 0, 1500) &&
+        isBoundedString(data.unitAr, 0, 60) &&
+        isBoundedString(data.unitEn, 0, 60) &&
+        isBoundedString(data.image, 0, 160000) &&
+        (data.sortOrder is int || data.sortOrder is float) &&
+        data.sortOrder >= 0 &&
+        data.sortOrder <= 10000 &&
+        (!('notesAr' in data) || isBoundedString(data.notesAr, 0, 600)) &&
+        (!('notesEn' in data) || isBoundedString(data.notesEn, 0, 600)) &&
         data.updatedAt is timestamp;
     }
 
@@ -271,10 +361,76 @@ service cloud.firestore {
           'preambleEn',
           'termsAr',
           'termsEn',
+          'logoImage',
+          'watermarkImage',
           'updatedAt'
         ]);
 
       allow delete: if false;
+    }
+
+    // ---------- /catalog_categories/{categoryId} ----------
+    // Public catalog departments (zero PII); verified admins create/update/delete.
+    match /catalog_categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+
+      allow create: if isValidId(categoryId) &&
+        isValidCatalogCategory(incoming(), categoryId) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isValidId(categoryId) &&
+        isValidCatalogCategory(incoming(), categoryId) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nameAr',
+          'nameEn',
+          'descriptionAr',
+          'descriptionEn',
+          'image',
+          'sortOrder',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    // ---------- /catalog_items/{itemId} ----------
+    // Public catalog sub-items and services (zero PII); verified admins create/update/delete.
+    match /catalog_items/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+
+      allow create: if isValidId(itemId) &&
+        isValidCatalogItem(incoming(), itemId) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isValidId(itemId) &&
+        isValidCatalogItem(incoming(), itemId) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'mainCategoryId',
+          'nameAr',
+          'nameEn',
+          'techTermEn',
+          'descriptionAr',
+          'descriptionEn',
+          'unitAr',
+          'unitEn',
+          'image',
+          'sortOrder',
+          'notesAr',
+          'notesEn',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(itemId) && isAdmin();
     }
 
     // ---------- /admins/{userId} ----------

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Anchor } from 'lucide-react';
 import { Language } from '../types/store';
 
@@ -18,6 +18,10 @@ export function BrandLogo({
   variant = 'header',
 }: BrandLogoProps) {
   const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [logoSrc]);
   const isFooter = variant === 'footer';
   const isHero = variant === 'hero';
   const isPdf = variant === 'pdf';
