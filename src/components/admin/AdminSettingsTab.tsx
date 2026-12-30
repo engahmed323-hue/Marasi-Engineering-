@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download, ImagePlus, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { Cloud, Download, ImagePlus, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { readImageFileAsDataUrl } from '../../utils/imageUpload';
 import {
   getEffectiveMobileNumbers,
@@ -10,6 +10,9 @@ import { CompanySettings, Language } from '../../types/store';
 interface AdminSettingsTabProps {
   lang: Language;
   settings: CompanySettings;
+  isCloudAdmin: boolean;
+  isPublishingSettings: boolean;
+  onPublishSettings: () => Promise<void>;
   onUpdateSettings: (patch: Partial<CompanySettings>) => void;
   onChangePassword: (newPin: string) => void;
   onExportBackup: () => void;
@@ -21,6 +24,9 @@ interface AdminSettingsTabProps {
 export function AdminSettingsTab({
   lang,
   settings,
+  isCloudAdmin,
+  isPublishingSettings,
+  onPublishSettings,
   onUpdateSettings,
   onChangePassword,
   onExportBackup,
@@ -363,6 +369,36 @@ export function AdminSettingsTab({
             </label>
           </div>
         </div>
+
+        {/* Publish Company Details to Cloud */}
+        <div className="pt-3 border-t border-[#E2E2DC] flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[11px] text-[#5F5F59] leading-relaxed max-w-[44ch]">
+            {isCloudAdmin
+              ? isEn
+                ? 'Publish email, landline, mobile, WhatsApp, and A4 terms so all customer apps update automatically.'
+                : 'انشر الإيميل والأرضي وأرقام المحمول والواتساب والشروط لتصل تلقائياً لجميع العملاء.'
+              : isEn
+                ? 'Connect Google above to publish contact updates to all installed apps.'
+                : 'اربط حساب جوجل بالأعلى لنشر تحديثات بيانات التواصل لجميع العملاء.'}
+          </p>
+          <button
+            type="button"
+            disabled={!isCloudAdmin || isPublishingSettings}
+            onClick={() => void onPublishSettings()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#2F4838] text-white font-medium rounded-sm hover:bg-[#24382B] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
+          >
+            <Cloud className="w-3.5 h-3.5" />
+            <span>
+              {isPublishingSettings
+                ? isEn
+                  ? 'Publishing...'
+                  : 'جارٍ النشر...'
+                : isEn
+                  ? 'Publish Contact Info'
+                  : 'نشر بيانات الشركة للجميع'}
+            </span>
+          </button>
+        </div>
       </div>
 
       {/* Editable A4 Preamble & Terms */}
@@ -462,8 +498,8 @@ export function AdminSettingsTab({
         </h3>
         <p className="text-[#5F5F59] leading-relaxed">
           {isEn
-            ? 'All data is stored locally in your browser/APK. Export a JSON backup regularly to keep a safe copy.'
-            : 'يتم حفظ جميع البيانات محلياً تلقائياً للعمل داخل المتصفح وتطبيق APK بدون خادم خارجي. يمكنك تصدير نسخة احتياطية JSON في أي وقت.'}
+            ? 'Customer RFQs sync directly to the cloud when connected with Google. Catalog changes and images stay saved locally, so export a JSON backup regularly.'
+            : 'تُزامَن طلبات عروض الأسعار سحابياً عند ربط حساب جوجل، بينما تبقى تعديلات الكتالوج والصور محفوظة محلياً. يمكنك تصدير نسخة احتياطية JSON في أي وقت.'}
         </p>
 
         <div className="flex flex-wrap items-center gap-2.5 pt-1">

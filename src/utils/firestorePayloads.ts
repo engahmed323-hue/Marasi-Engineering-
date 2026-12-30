@@ -1,0 +1,140 @@
+import {
+  CompanySettings,
+  CustomerInfo,
+  RfqLineItem,
+  RfqQuoteRecord,
+} from '../types/store';
+import {
+  getEffectiveMobileNumbers,
+  getEffectiveWhatsAppNumbers,
+} from './rfqLogic';
+
+export const ADMIN_OWNER_EMAIL = 'eng.ahmed323@gmail.com';
+
+export function isVerifiedOwnerEmail(email: string | null | undefined, verified: boolean): boolean {
+  return Boolean(
+    verified && email && email.trim().toLowerCase() === ADMIN_OWNER_EMAIL.toLowerCase()
+  );
+}
+
+export function clampString(value: unknown, maxLen: number): string {
+  if (typeof value !== 'string') return '';
+  return value.trim().slice(0, maxLen);
+}
+
+export function clampCloudId(value: string, fallbackPrefix: string): string {
+  const cleaned = value.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
+  return cleaned.length > 0 ? cleaned : `${fallbackPrefix}-${Date.now()}`;
+}
+
+export function sanitizeLineItemForCloud(
+  item: RfqLineItem,
+  forceNullPrice = false
+): Record<string, unknown> {
+  const safeQty =
+    Number.isFinite(item.quantity) && item.quantity > 0 ? Math.min(item.quantity, 1_000_000) : 1;
+  const payload: Record<string, unknown> = {
+    id: clampCloudId(item.id, 'line'),
+    isCustom: Boolean(item.isCustom),
+    description: clampString(item.description, 400),
+    unit: clampString(item.unit, 60),
+    quantity: safeQty,
+    unitPrice:
+      forceNullPrice || item.unitPrice === null || !Number.isFinite(item.unitPrice)
+        ? null
+        : Math.max(0, Math.min(item.unitPrice, 99_999_999)),
+  };
+  if (item.itemId) payload.itemId = clampString(item.itemId, 128);
+  if (item.techTermEn) payload.techTermEn = clampString(item.techTermEn, 200);
+  if (item.notes) payload.notes = clampString(item.notes, 600);
+  return payload;
+}
+
+export function sanitizeCustomerForCloud(customer: CustomerInfo): CustomerInfo {
+  return {
+    companyName: clampString(customer.companyName, 200),
+    contactName: clampString(customer.contactName, 200),
+    phone: clampString(customer.phone, 40),
+    email: clampString(customer.email, 160),
+    address: clampString(customer.address, 300),
+    notes: clampString(customer.notes, 1500),
+  };
+}
+
+export function buildClientQuoteCloudPayload(
+  quote: RfqQuoteRecord,
+  timestampValue: unknown
+): Record<string, unknown> {
+  return {
+    id: clampCloudId(quote.id, 'q'),
+    refNumber: clampString(quote.refNumber, 40) || `MRS-${new Date().getFullYear()}-0001`,
+    createdAt: timestampValue,
+    updatedAt: timestampValue,
+    status: 'pending',
+    source: 'client',
+    customer: sanitizeCustomerForCloud(quote.customer),
+    items: quote.items.slice(0, 50).map((it) => sanitizeLineItemForCloud(it, true)),
+    preamble: clampString(quote.preamble, 2000),
+    terms: clampString(quote.terms, 3000),
+    currency: clampString(quote.currency, 24) || 'ج.م',
+    subtotal: 0,
+    lang: quote.lang === 'en' ? 'en' : 'ar',
+  };
+}
+
+export function buildAdminQuoteCloudUpdatePayload(
+  quote: RfqQuoteRecord,
+  timestampValue: unknown
+): Record<string, unknown> {
+  return {
+    refNumber: clampString(quote.refNumber, 40) || `MRS-${new Date().getFullYear()}-0001`,
+    updatedAt: timestampValue,
+    status: quote.status === 'priced' || quote.status === 'sent' ? quote.status : 'pending',
+    customer: sanitizeCustomerForCloud(quote.customer),
+    items: quote.items.slice(0, 50).map((it) => sanitizeLineItemForCloud(it, false)),
+    preamble: clampString(quote.preamble, 2000),
+    terms: clampString(quote.terms, 3000),
+    currency: clampString(quote.currency, 24) || 'ج.م',
+    subtotal:
+      Number.isFinite(quote.subtotal) && quote.subtotal >= 0
+        ? Math.min(quote.subtotal, 999_999_999)
+        : 0,
+    lang: quote.lang === 'en' ? 'en' : 'ar',
+  };
+}
+
+export function buildPublicSettingsCloudPayload(
+  settings: CompanySettings,
+  timestampValue: unknown
+): Record<string, unknown> {
+  const mobileNumbers = getEffectiveMobileNumbers(settings)
+    .slice(0, 12)
+    .map((n) => clampString(n, 40))
+    .filter(Boolean);
+  const whatsappNumbers = getEffectiveWhatsAppNumbers(settings)
+    .slice(0, 12)
+    .map((n) => clampString(n, 40))
+    .filter(Boolean);
+
+  return {
+    companyNameAr: clampString(settings.companyNameAr, 200) || 'مراسي للخدمات الهندسية والتوريدات',
+    companyNameEn:
+      clampString(settings.companyNameEn, 200) || 'Marasi Engineering Services & Supplies',
+    addressAr: clampString(settings.addressAr, 300),
+    addressEn: clampString(settings.addressEn, 300),
+    taxRegNumber: clampString(settings.taxRegNumber, 80),
+    phone: clampString(settings.phone, 40),
+    landline: clampString(settings.landline ?? '', 40),
+    mobileNumbers,
+    whatsappNumbers,
+    email: clampString(settings.email, 160),
+    whatsappNumber: clampString(whatsappNumbers[0] ?? settings.whatsappNumber, 40),
+    currencyAr: clampString(settings.currencyAr, 24),
+    currencyEn: clampString(settings.currencyEn, 24),
+    preambleAr: clampString(settings.preambleAr, 2000),
+    preambleEn: clampString(settings.preambleEn, 2000),
+    termsAr: clampString(settings.termsAr, 3000),
+    termsEn: clampString(settings.termsEn, 3000),
+    updatedAt: timestampValue,
+  };
+}

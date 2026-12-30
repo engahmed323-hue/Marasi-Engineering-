@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LogOut, X } from 'lucide-react';
+import { Cloud, CloudOff, LogOut, X } from 'lucide-react';
 import {
   CatalogItem,
   CompanySettings,
@@ -20,6 +20,12 @@ interface AdminDrawerProps {
   mainCategories: MainCategory[];
   items: CatalogItem[];
   quotes: RfqQuoteRecord[];
+  isCloudAdmin: boolean;
+  cloudUserEmail: string | null;
+  cloudSyncError: string | null;
+  isPublishingSettings: boolean;
+  onGoogleSignIn: () => Promise<{ ok: boolean; error?: string }>;
+  onPublishSettings: () => Promise<void>;
   onClose: () => void;
   onLock: () => void;
   onUpdateSettings: (patch: Partial<CompanySettings>) => void;
@@ -43,6 +49,12 @@ export function AdminDrawer({
   mainCategories,
   items,
   quotes,
+  isCloudAdmin,
+  cloudUserEmail,
+  cloudSyncError,
+  isPublishingSettings,
+  onGoogleSignIn,
+  onPublishSettings,
   onClose,
   onLock,
   onUpdateSettings,
@@ -60,8 +72,21 @@ export function AdminDrawer({
 }: AdminDrawerProps) {
   const isEn = lang === 'en';
   const [tab, setTab] = useState<AdminTab>('quotes');
+  const [isConnecting, setIsConnecting] = useState(false);
 
   if (!isOpen) return null;
+
+  const handleConnectCloud = async () => {
+    setIsConnecting(true);
+    try {
+      const res = await onGoogleSignIn();
+      if (!res.ok && res.error) {
+        onNotify(res.error);
+      }
+    } finally {
+      setIsConnecting(false);
+    }
+  };
 
   return (
     <div
@@ -101,6 +126,50 @@ export function AdminDrawer({
               <X className="w-5 h-5" />
             </button>
           </div>
+        </div>
+
+        {/* Cloud Sync Strip (Admin Only) */}
+        <div className="px-6 py-2 bg-[#F2F2EE] border-b border-[#E2E2DC] flex flex-wrap items-center justify-between gap-2 text-[11.5px] shrink-0">
+          {isCloudAdmin ? (
+            <div className="flex items-center gap-2 text-[#2F4838] min-w-0">
+              <Cloud className="w-3.5 h-3.5 shrink-0" />
+              <span className="font-medium truncate">
+                {isEn
+                  ? `Cloud inbox active (${cloudUserEmail ?? 'owner'})`
+                  : `استقبال الطلبات السحابي مفعّل (${cloudUserEmail ?? 'حساب المالك'})`}
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-[#5F5F59] min-w-0">
+              <CloudOff className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {isEn
+                  ? 'Local mode only — connect Google to receive client RFQs live.'
+                  : 'وضع محلي فقط — اربط حساب جوجل لاستقبال طلبات العملاء مباشرة.'}
+              </span>
+            </div>
+          )}
+
+          {!isCloudAdmin && (
+            <button
+              type="button"
+              onClick={handleConnectCloud}
+              disabled={isConnecting}
+              className="px-2.5 py-1 bg-[#2F4838] text-white font-medium rounded-sm hover:bg-[#24382B] disabled:opacity-60 whitespace-nowrap cursor-pointer"
+            >
+              {isConnecting
+                ? isEn
+                  ? 'Connecting...'
+                  : 'جارٍ الربط...'
+                : isEn
+                  ? 'Connect Google'
+                  : 'ربط حساب جوجل'}
+            </button>
+          )}
+
+          {cloudSyncError && (
+            <span className="text-[#991B1B] w-full">{cloudSyncError}</span>
+          )}
         </div>
 
         {/* Navigation Tabs */}
@@ -169,6 +238,9 @@ export function AdminDrawer({
             <AdminSettingsTab
               lang={lang}
               settings={settings}
+              isCloudAdmin={isCloudAdmin}
+              isPublishingSettings={isPublishingSettings}
+              onPublishSettings={onPublishSettings}
               onUpdateSettings={onUpdateSettings}
               onChangePassword={onChangePassword}
               onExportBackup={onExportBackup}

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { AdminAuthModal } from './components/AdminAuthModal';
 import { AdminDrawer } from './components/AdminDrawer';
 import { CatalogSection } from './components/CatalogSection';
@@ -15,6 +16,7 @@ import {
   DEFAULT_MAIN_CATEGORIES,
   DEFAULT_SETTINGS,
 } from './data/marasiData';
+import { ADMIN_OWNER_EMAIL, auth, googleProvider } from './firebase';
 import {
   AppBackupPayload,
   CatalogItem,
@@ -25,6 +27,16 @@ import {
   RfqLineItem,
   RfqQuoteRecord,
 } from './types/store';
+import {
+  checkIsCloudAdmin,
+  createAdminQuoteInCloud,
+  deleteAdminQuoteInCloud,
+  loadPublicSiteSettings,
+  savePublicSiteSettings,
+  submitClientQuoteToCloud,
+  subscribeToAdminQuotes,
+  updateAdminQuoteInCloud,
+} from './utils/firestoreSync';
 import {
   DEFAULT_ADMIN_PIN,
   formatQuoteRefNumber,
@@ -100,6 +112,20 @@ export default function App() {
     }
   });
   const [isAdmin, setIsAdmin] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
+  const [cloudUserUid, setCloudUserUid] = useState<string | null>(null);
+  const [cloudUserEmail, setCloudUserEmail] = useState<string | null>(null);
+  const [isCloudAdmin, setIsCloudAdmin] = useState(false);
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+  const [isPublishingSettings, setIsPublishingSettings] = useState(false);
+  const [lastSubmitSyncState, setLastSubmitSyncState] = useState<
+    'idle' | 'syncing' | 'synced' | 'offline'
+  >('idle');
+
+  const seenCloudQuoteIdsRef = useRef<Set<string> | null>(null);
+  const pendingQuoteUpdatesRef = useRef<Map<string, { timer: number; quote: RfqQuoteRecord }>>(
+    new Map()
+  );
 
   const [activePage, setActivePage] = useState<ActivePage>('home');
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
@@ -143,6 +169,99 @@ export default function App() {
   useEffect(() => writeStorage(STORAGE_KEYS.items, items), [items]);
   useEffect(() => writeStorage(STORAGE_KEYS.rfqCart, rfqCart), [rfqCart]);
   useEffect(() => writeStorage(STORAGE_KEYS.quotes, quotes), [quotes]);
+
+  // Load published company contact details once on mount
+  useEffect(() => {
+    let active = true;
+    void loadPublicSiteSettings().then((remote) => {
+      if (!active || !remote) return;
+      setSettings((prev) => ({ ...prev, ...remote }));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Track Firebase Auth readiness and verified admin status
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        setCloudUserUid(null);
+        setCloudUserEmail(null);
+        setIsCloudAdmin(false);
+        setCloudSyncError(null);
+        seenCloudQuoteIdsRef.current = null;
+        setAuthReady(true);
+        return;
+      }
+
+      const allowed = await checkIsCloudAdmin(user.uid, user.email, user.emailVerified);
+      setCloudUserUid(user.uid);
+      setCloudUserEmail(user.email);
+      setIsCloudAdmin(allowed);
+      if (allowed) {
+        setIsAdmin(true);
+        setCloudSyncError(null);
+      }
+      setAuthReady(true);
+    });
+    return unsubscribe;
+  }, []);
+
+  // Live Firestore inbox subscription strictly for verified owner/admin
+  useEffect(() => {
+    if (!authReady || !isCloudAdmin || !cloudUserUid) return;
+
+    const unsubscribe = subscribeToAdminQuotes(
+      (cloudQuotes) => {
+        setCloudSyncError(null);
+        const prevSeen = seenCloudQuoteIdsRef.current;
+        const nextSeen = new Set(cloudQuotes.map((q) => q.id));
+
+        if (prevSeen !== null) {
+          const freshClientQuote = cloudQuotes.find(
+            (q) => q.source === 'client' && !prevSeen.has(q.id)
+          );
+          if (freshClientQuote) {
+            setToast(
+              lang === 'en'
+                ? `New RFQ received: ${freshClientQuote.refNumber}`
+                : `وصل طلب عرض سعر جديد: ${freshClientQuote.refNumber}`
+            );
+          }
+        }
+        seenCloudQuoteIdsRef.current = nextSeen;
+
+        setQuotes((localQuotes) => {
+          const cloudIds = new Set(cloudQuotes.map((q) => q.id));
+          const unsyncedLocal = localQuotes.filter((q) => !cloudIds.has(q.id));
+          return [...cloudQuotes, ...unsyncedLocal];
+        });
+      },
+      () => {
+        setCloudSyncError(
+          lang === 'en'
+            ? 'Could not sync cloud quotes. Check connection or permissions.'
+            : 'تعذر تحديث الطلبات السحابية. يرجى التحقق من الاتصال أو الصلاحيات.'
+        );
+      }
+    );
+
+    return () => {
+      unsubscribe();
+    };
+  }, [authReady, isCloudAdmin, cloudUserUid, lang]);
+
+  // Clear pending debounced quote write timers on unmount
+  useEffect(() => {
+    const mapRef = pendingQuoteUpdatesRef.current;
+    return () => {
+      for (const entry of mapRef.values()) {
+        window.clearTimeout(entry.timer);
+      }
+      mapRef.clear();
+    };
+  }, []);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -278,9 +397,27 @@ export default function App() {
     showToast(isEn ? 'Custom item added to RFQ list' : 'تمت إضافة البند المخصص إلى الطلب');
   };
 
+  const flushPendingQuoteUpdates = () => {
+    const map = pendingQuoteUpdatesRef.current;
+    for (const [id, entry] of map.entries()) {
+      window.clearTimeout(entry.timer);
+      map.delete(id);
+      if (isCloudAdmin) {
+        void updateAdminQuoteInCloud(entry.quote).catch(() => {
+          showToast(
+            isEn
+              ? 'Failed to sync quote changes to cloud.'
+              : 'تعذر حفظ تعديلات عرض السعر سحابياً.'
+          );
+        });
+      }
+    }
+  };
+
   const handleSubmitRfq = (customer: CustomerInfo): RfqQuoteRecord => {
+    const uniqueSuffix = Math.random().toString(36).slice(2, 7);
     const newQuote: RfqQuoteRecord = {
-      id: `q-${Date.now()}`,
+      id: `q-${Date.now()}-${uniqueSuffix}`,
       refNumber: formatQuoteRefNumber(quotes.length),
       createdAt: new Date().toISOString(),
       status: 'pending',
@@ -295,12 +432,33 @@ export default function App() {
     };
     setQuotes((prev) => [newQuote, ...prev]);
     setRfqCart([]);
+    setLastSubmitSyncState('syncing');
+
+    void submitClientQuoteToCloud(newQuote)
+      .then(() => {
+        setLastSubmitSyncState('synced');
+        showToast(
+          isEn
+            ? 'Request sent to Marasi management.'
+            : 'تم إرسال طلب عرض السعر إلى إدارة مراسي بنجاح.'
+        );
+      })
+      .catch(() => {
+        setLastSubmitSyncState('offline');
+        showToast(
+          isEn
+            ? 'Saved locally — cloud delivery unavailable right now.'
+            : 'تم حفظ الطلب محلياً — تعذر الإرسال السحابي حالياً.'
+        );
+      });
+
     return newQuote;
   };
 
   const handleCreateNewAdminQuote = (): RfqQuoteRecord => {
+    const uniqueSuffix = Math.random().toString(36).slice(2, 7);
     const created: RfqQuoteRecord = {
-      id: `q-${Date.now()}`,
+      id: `q-${Date.now()}-${uniqueSuffix}`,
       refNumber: formatQuoteRefNumber(quotes.length),
       createdAt: new Date().toISOString(),
       status: 'pending',
@@ -330,17 +488,123 @@ export default function App() {
       lang,
     };
     setQuotes((prev) => [created, ...prev]);
+    if (isCloudAdmin) {
+      void createAdminQuoteInCloud(created).catch(() => {
+        showToast(
+          isEn
+            ? 'Draft saved locally; cloud sync failed.'
+            : 'تم إنشاء العرض محلياً؛ تعذرت المزامنة السحابية.'
+        );
+      });
+    }
     return created;
   };
 
   const handleUpdateQuote = (updated: RfqQuoteRecord) => {
     setQuotes((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
+    if (!isCloudAdmin) return;
+
+    const map = pendingQuoteUpdatesRef.current;
+    const prevEntry = map.get(updated.id);
+    if (prevEntry) {
+      window.clearTimeout(prevEntry.timer);
+    }
+    const timer = window.setTimeout(() => {
+      map.delete(updated.id);
+      void updateAdminQuoteInCloud(updated).catch(() => {
+        showToast(
+          isEn
+            ? 'Could not sync quote updates to cloud.'
+            : 'تعذر مزامنة تعديلات عرض السعر سحابياً.'
+        );
+      });
+    }, 1200);
+    map.set(updated.id, { timer, quote: updated });
   };
 
   const handleDeleteQuote = (id: string) => {
+    const map = pendingQuoteUpdatesRef.current;
+    const pending = map.get(id);
+    if (pending) {
+      window.clearTimeout(pending.timer);
+      map.delete(id);
+    }
     setQuotes((prev) => prev.filter((q) => q.id !== id));
     if (activePdfQuoteId === id) setActivePdfQuoteId(null);
+    if (isCloudAdmin) {
+      void deleteAdminQuoteInCloud(id).catch(() => {
+        showToast(
+          isEn
+            ? 'Deleted locally; cloud delete failed.'
+            : 'تم الحذف محلياً؛ تعذر الحذف من السحابة.'
+        );
+      });
+    }
     showToast(isEn ? 'Quotation deleted.' : 'تم حذف الطلب بنجاح.');
+  };
+
+  const handleGoogleSignIn = async (): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      const allowed = await checkIsCloudAdmin(
+        cred.user.uid,
+        cred.user.email,
+        cred.user.emailVerified
+      );
+      if (!allowed) {
+        await signOut(auth);
+        return {
+          ok: false,
+          error: isEn
+            ? `Access restricted to the owner account (${ADMIN_OWNER_EMAIL}).`
+            : `دخول الإدارة السحابي متاح فقط لحساب المالك (${ADMIN_OWNER_EMAIL}).`,
+        };
+      }
+      setCloudUserUid(cred.user.uid);
+      setCloudUserEmail(cred.user.email);
+      setIsCloudAdmin(true);
+      setIsAdmin(true);
+      setIsAdminOpen(true);
+      showToast(
+        isEn
+          ? 'Connected to live cloud RFQ inbox.'
+          : 'تم تفعيل استقبال الطلبات السحابي بنجاح.'
+      );
+      return { ok: true };
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err ? String((err as { code?: string }).code) : '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return { ok: false };
+      }
+      return {
+        ok: false,
+        error: isEn
+          ? 'Google sign-in failed. Please allow popups and try again.'
+          : 'تعذر تسجيل الدخول بحساب جوجل. يرجى السماح بالنوافذ المنبثقة والمحاولة مرة أخرى.',
+      };
+    }
+  };
+
+  const handlePublishSettings = async () => {
+    if (!isCloudAdmin) return;
+    setIsPublishingSettings(true);
+    try {
+      await savePublicSiteSettings(settings);
+      showToast(
+        isEn
+          ? 'Company contact info published to all apps.'
+          : 'تم نشر بيانات الشركة والتواصل لجميع العملاء بنجاح.'
+      );
+    } catch {
+      showToast(
+        isEn
+          ? 'Failed to publish company info. Please retry.'
+          : 'تعذر نشر بيانات الشركة سحابياً. يرجى المحاولة مرة أخرى.'
+      );
+    } finally {
+      setIsPublishingSettings(false);
+    }
   };
 
   const handleVerifyAdminPin = (pin: string): boolean => {
@@ -523,6 +787,7 @@ export default function App() {
         items={rfqCart}
         quotes={quotes}
         settings={settings}
+        lastSubmitSyncState={lastSubmitSyncState}
         onClose={() => setIsRfqOpen(false)}
         onUpdateQuantity={(id, qty) =>
           setRfqCart((prev) => prev.map((it) => (it.id === id ? { ...it, quantity: qty } : it)))
@@ -544,6 +809,7 @@ export default function App() {
         isOpen={isAdminAuthOpen}
         onClose={() => setIsAdminAuthOpen(false)}
         onVerifyPin={handleVerifyAdminPin}
+        onGoogleSignIn={handleGoogleSignIn}
       />
 
       <AdminDrawer
@@ -553,10 +819,23 @@ export default function App() {
         mainCategories={mainCategories}
         items={items}
         quotes={quotes}
-        onClose={() => setIsAdminOpen(false)}
+        isCloudAdmin={isCloudAdmin}
+        cloudUserEmail={cloudUserEmail}
+        cloudSyncError={cloudSyncError}
+        isPublishingSettings={isPublishingSettings}
+        onGoogleSignIn={handleGoogleSignIn}
+        onPublishSettings={handlePublishSettings}
+        onClose={() => {
+          flushPendingQuoteUpdates();
+          setIsAdminOpen(false);
+        }}
         onLock={() => {
+          flushPendingQuoteUpdates();
           setIsAdmin(false);
           setIsAdminOpen(false);
+          if (auth.currentUser) {
+            void signOut(auth);
+          }
         }}
         onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
         onSaveCategories={setMainCategories}
@@ -565,6 +844,7 @@ export default function App() {
         onCreateNewQuote={handleCreateNewAdminQuote}
         onDeleteQuote={handleDeleteQuote}
         onOpenPdfPreview={(quote) => {
+          flushPendingQuoteUpdates();
           setToast(null);
           setActivePdfQuoteId(quote.id);
         }}

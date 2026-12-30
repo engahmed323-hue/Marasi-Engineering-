@@ -35,6 +35,7 @@ interface RfqDrawerProps {
   onOpenCustomItem: () => void;
   onSubmitRfq: (customer: CustomerInfo) => RfqQuoteRecord;
   onOpenPdfPreview: (quote: RfqQuoteRecord) => void;
+  lastSubmitSyncState?: 'idle' | 'syncing' | 'synced' | 'offline';
 }
 
 const EMPTY_CUSTOMER: CustomerInfo = {
@@ -59,6 +60,7 @@ export function RfqDrawer({
   onOpenCustomItem,
   onSubmitRfq,
   onOpenPdfPreview,
+  lastSubmitSyncState = 'idle',
 }: RfqDrawerProps) {
   const isEn = lang === 'en';
   const BackArrow = isEn ? ArrowLeft : ArrowRight;
@@ -446,9 +448,17 @@ export function RfqDrawer({
                     : `رقم المرجع: ${confirmedQuote.refNumber}`}
                 </p>
                 <p className="text-xs text-[#5F5F59] mt-2 leading-relaxed">
-                  {isEn
-                    ? 'Your request is saved and ready to export as an A4 PDF. Prices remain blank until quoted by management.'
-                    : 'تم حفظ الطلب بنجاح في لوحة الإدارة وهو جاهز للمعاينة أو التحميل بصيغة PDF بمقاس A4.'}
+                  {lastSubmitSyncState === 'synced'
+                    ? isEn
+                      ? 'Your request has been delivered directly to Marasi management and is ready to export as an A4 PDF.'
+                      : 'تم إرسال طلبك مباشرة إلى لوحة إدارة مراسي وهو جاهز للمعاينة أو التحميل بصيغة PDF بمقاس A4.'
+                    : lastSubmitSyncState === 'offline'
+                      ? isEn
+                        ? 'Your request is saved on this device as an A4 PDF. Please also share it via WhatsApp if you are offline.'
+                        : 'تم حفظ الطلب محلياً بصيغة A4. تعذر الإرسال السحابي حالياً، ويمكنك إرساله عبر واتساب أو المحاولة لاحقاً.'
+                      : isEn
+                        ? 'Sending your request to Marasi management and preparing your A4 PDF preview.'
+                        : 'جارٍ إرسال الطلب إلى لوحة إدارة مراسي وتجهيز ملف PDF بمقاس A4.'}
                 </p>
               </div>
 

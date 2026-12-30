@@ -1,0 +1,288 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitive Helpers ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (
+          request.auth.token.email_verified == true &&
+          request.auth.token.email == 'eng.ahmed323@gmail.com'
+        ) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidCustomer(customer, requireContact) {
+      return customer is map &&
+        customer.keys().hasAll(['companyName', 'contactName', 'phone', 'email', 'address', 'notes']) &&
+        customer.keys().hasOnly(['companyName', 'contactName', 'phone', 'email', 'address', 'notes']) &&
+        isBoundedString(customer.companyName, 0, 200) &&
+        isBoundedString(customer.contactName, 0, 200) &&
+        isBoundedString(customer.phone, requireContact ? 5 : 0, 40) &&
+        isBoundedString(customer.email, 0, 160) &&
+        isBoundedString(customer.address, 0, 300) &&
+        isBoundedString(customer.notes, 0, 1500) &&
+        (!requireContact || customer.contactName.size() >= 2 || customer.companyName.size() >= 2);
+    }
+
+    function isValidFirstLineItem(item) {
+      return item is map &&
+        item.keys().hasAll(['id', 'isCustom', 'description', 'unit', 'quantity']) &&
+        item.keys().hasOnly(['id', 'itemId', 'isCustom', 'description', 'techTermEn', 'unit', 'quantity', 'unitPrice', 'notes']) &&
+        isValidId(item.id) &&
+        item.isCustom is bool &&
+        isBoundedString(item.description, 0, 400) &&
+        isBoundedString(item.unit, 0, 60) &&
+        (item.quantity is int || item.quantity is float) &&
+        item.quantity > 0 &&
+        item.quantity <= 1000000 &&
+        (!('unitPrice' in item) || item.unitPrice == null || ((item.unitPrice is int || item.unitPrice is float) && item.unitPrice >= 0 && item.unitPrice <= 99999999)) &&
+        (!('itemId' in item) || isBoundedString(item.itemId, 0, 128)) &&
+        (!('techTermEn' in item) || isBoundedString(item.techTermEn, 0, 200)) &&
+        (!('notes' in item) || isBoundedString(item.notes, 0, 600));
+    }
+
+    function isValidRfqQuote(data, quoteId, requireContact) {
+      return data is map &&
+        data.keys().hasAll([
+          'id',
+          'refNumber',
+          'createdAt',
+          'updatedAt',
+          'status',
+          'source',
+          'customer',
+          'items',
+          'preamble',
+          'terms',
+          'currency',
+          'subtotal',
+          'lang'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'refNumber',
+          'createdAt',
+          'updatedAt',
+          'status',
+          'source',
+          'customer',
+          'items',
+          'preamble',
+          'terms',
+          'currency',
+          'subtotal',
+          'lang'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == quoteId &&
+        isBoundedString(data.refNumber, 1, 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.status in ['pending', 'priced', 'sent'] &&
+        data.source in ['client', 'admin'] &&
+        isValidCustomer(data.customer, requireContact) &&
+        data.items is list &&
+        data.items.size() >= 1 &&
+        data.items.size() <= 50 &&
+        isValidFirstLineItem(data.items[0]) &&
+        isBoundedString(data.preamble, 0, 2000) &&
+        isBoundedString(data.terms, 0, 3000) &&
+        isBoundedString(data.currency, 1, 24) &&
+        (data.subtotal is int || data.subtotal is float) &&
+        data.subtotal >= 0 &&
+        data.subtotal <= 999999999 &&
+        data.lang in ['ar', 'en'];
+    }
+
+    function isValidStringList(val, maxItems, maxItemLen) {
+      return val is list &&
+        val.size() <= maxItems &&
+        (val.size() == 0 || isBoundedString(val[0], 0, maxItemLen));
+    }
+
+    function isValidSiteSettings(data) {
+      return data is map &&
+        data.keys().hasAll([
+          'companyNameAr',
+          'companyNameEn',
+          'addressAr',
+          'addressEn',
+          'taxRegNumber',
+          'phone',
+          'landline',
+          'mobileNumbers',
+          'whatsappNumbers',
+          'email',
+          'whatsappNumber',
+          'currencyAr',
+          'currencyEn',
+          'preambleAr',
+          'preambleEn',
+          'termsAr',
+          'termsEn',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'companyNameAr',
+          'companyNameEn',
+          'addressAr',
+          'addressEn',
+          'taxRegNumber',
+          'phone',
+          'landline',
+          'mobileNumbers',
+          'whatsappNumbers',
+          'email',
+          'whatsappNumber',
+          'currencyAr',
+          'currencyEn',
+          'preambleAr',
+          'preambleEn',
+          'termsAr',
+          'termsEn',
+          'updatedAt'
+        ]) &&
+        isBoundedString(data.companyNameAr, 1, 200) &&
+        isBoundedString(data.companyNameEn, 1, 200) &&
+        isBoundedString(data.addressAr, 0, 300) &&
+        isBoundedString(data.addressEn, 0, 300) &&
+        isBoundedString(data.taxRegNumber, 0, 80) &&
+        isBoundedString(data.phone, 0, 40) &&
+        isBoundedString(data.landline, 0, 40) &&
+        isValidStringList(data.mobileNumbers, 12, 40) &&
+        isValidStringList(data.whatsappNumbers, 12, 40) &&
+        isBoundedString(data.email, 0, 160) &&
+        isBoundedString(data.whatsappNumber, 0, 40) &&
+        isBoundedString(data.currencyAr, 0, 24) &&
+        isBoundedString(data.currencyEn, 0, 24) &&
+        isBoundedString(data.preambleAr, 0, 2000) &&
+        isBoundedString(data.preambleEn, 0, 2000) &&
+        isBoundedString(data.termsAr, 0, 3000) &&
+        isBoundedString(data.termsEn, 0, 3000) &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---------- /rfq_quotes/{quoteId} ----------
+    // Public visitors may submit new pending RFQs (write-only PII isolation).
+    // Verified admins can read, list, price, update, and delete quotes.
+    match /rfq_quotes/{quoteId} {
+      allow get: if isValidId(quoteId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(quoteId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isValidRfqQuote(incoming(), quoteId, true) &&
+            incoming().source == 'client' &&
+            incoming().status == 'pending' &&
+            incoming().subtotal == 0 &&
+            (!('unitPrice' in incoming().items[0]) || incoming().items[0].unitPrice == null)
+          ) ||
+          (
+            isValidRfqQuote(incoming(), quoteId, false) &&
+            isAdmin()
+          )
+        );
+
+      allow update: if isValidId(quoteId) &&
+        isValidRfqQuote(incoming(), quoteId, false) &&
+        isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'refNumber',
+          'updatedAt',
+          'status',
+          'customer',
+          'items',
+          'preamble',
+          'terms',
+          'currency',
+          'subtotal',
+          'lang'
+        ]);
+
+      allow delete: if isValidId(quoteId) && isAdmin();
+    }
+
+    // ---------- /site_settings/{docId} ----------
+    // Public get ONLY on the single published company info document; admin write only.
+    match /site_settings/{docId} {
+      allow get: if docId == 'company' && isValidId(docId);
+      allow list: if false;
+
+      allow create: if docId == 'company' &&
+        isValidId(docId) &&
+        isValidSiteSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if docId == 'company' &&
+        isValidId(docId) &&
+        isValidSiteSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'companyNameAr',
+          'companyNameEn',
+          'addressAr',
+          'addressEn',
+          'taxRegNumber',
+          'phone',
+          'landline',
+          'mobileNumbers',
+          'whatsappNumbers',
+          'email',
+          'whatsappNumber',
+          'currencyAr',
+          'currencyEn',
+          'preambleAr',
+          'preambleEn',
+          'termsAr',
+          'termsEn',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ---------- /admins/{userId} ----------
+    // Read-only trusted admin marker collection; managed exclusively out-of-band.
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+  }
+}

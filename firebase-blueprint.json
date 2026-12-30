@@ -1,0 +1,222 @@
+{
+  "entities": {
+    "RfqQuote": {
+      "title": "RFQ Quote Record",
+      "description": "A customer quotation request or admin-priced quotation document.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique quote document identifier matching the Firestore document ID."
+        },
+        "refNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Human-readable quotation reference number."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the quote was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the quote was last modified."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "priced", "sent"],
+          "description": "Current workflow status of the quotation."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["client", "admin"],
+          "description": "Origin of the quotation request."
+        },
+        "customer": {
+          "type": "object",
+          "description": "Client contact metadata (PII - admin read only)."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list (1 to 50) of requested or priced line items."
+        },
+        "preamble": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Introductory text displayed on the A4 quotation."
+        },
+        "terms": {
+          "type": "string",
+          "maxLength": 3000,
+          "description": "Terms and conditions displayed on the A4 quotation."
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Currency label for pricing display."
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Calculated subtotal amount (0 for unpriced client submissions)."
+        },
+        "lang": {
+          "type": "string",
+          "enum": ["ar", "en"],
+          "description": "Language chosen when creating the quotation."
+        }
+      },
+      "required": [
+        "id",
+        "refNumber",
+        "createdAt",
+        "updatedAt",
+        "status",
+        "source",
+        "customer",
+        "items",
+        "preamble",
+        "terms",
+        "currency",
+        "subtotal",
+        "lang"
+      ]
+    },
+    "SiteSettings": {
+      "title": "Public Company Settings",
+      "description": "Published company identity, contact numbers, email, and A4 template text.",
+      "type": "object",
+      "properties": {
+        "companyNameAr": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "companyNameEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "addressAr": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "addressEn": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "taxRegNumber": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "landline": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "mobileNumbers": {
+          "type": "array",
+          "description": "Up to 12 mobile contact numbers."
+        },
+        "whatsappNumbers": {
+          "type": "array",
+          "description": "Up to 12 WhatsApp contact numbers."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "currencyAr": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "currencyEn": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "preambleAr": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "preambleEn": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "termsAr": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "termsEn": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "companyNameAr",
+        "companyNameEn",
+        "addressAr",
+        "addressEn",
+        "taxRegNumber",
+        "phone",
+        "landline",
+        "mobileNumbers",
+        "whatsappNumbers",
+        "email",
+        "whatsappNumber",
+        "currencyAr",
+        "currencyEn",
+        "preambleAr",
+        "preambleEn",
+        "termsAr",
+        "termsEn",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "Admin Allowlist Record",
+      "description": "Trusted marker document granting admin access to a Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email"]
+    }
+  },
+  "firestore": {
+    "/rfq_quotes/{quoteId}": {
+      "schema": { "$ref": "#/entities/RfqQuote" },
+      "description": "Customer RFQ submissions (public create with strict validation) and admin-only read/list/update/delete inbox."
+    },
+    "/site_settings/{docId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Single public company configuration document at /site_settings/company (public get, admin write)."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Server-managed admin allowlist (self or admin get only, zero client writes)."
+    }
+  }
+}
