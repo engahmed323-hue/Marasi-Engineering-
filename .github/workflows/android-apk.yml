@@ -13,16 +13,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
+      - name: Setup Java 21
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Install dependencies
         run: npm install --legacy-peer-deps
@@ -30,36 +30,55 @@ jobs:
       - name: Build web app (relative paths)
         run: npm run build
 
-      - name: Install Capacitor & Android platform
+      - name: Install Capacitor 8 & Android platform
         run: |
-          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
+          npm install --legacy-peer-deps @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
           if [ ! -d "android" ]; then
             npx cap add android
           fi
           npx cap sync android
 
-      - name: Apply Marasi app icon if icon.png or public/icon.jpg exists
+      - name: Convert and apply Marasi launcher icon as real PNG
         run: |
           ICON_SRC=""
           if [ -f "icon.png" ]; then ICON_SRC="icon.png"
           elif [ -f "public/icon.png" ]; then ICON_SRC="public/icon.png"
           elif [ -f "public/icon.jpg" ]; then ICON_SRC="public/icon.jpg"
           fi
+
           if [ -n "$ICON_SRC" ]; then
-            for dir in android/app/src/main/res/mipmap-*; do
-              if [ -d "$dir" ]; then
-                cp "$ICON_SRC" "$dir/ic_launcher.png"
-                cp "$ICON_SRC" "$dir/ic_launcher_round.png"
-                cp "$ICON_SRC" "$dir/ic_launcher_foreground.png"
+            if command -v magick >/dev/null 2>&1; then
+              IMG_CMD="magick"
+            elif command -v convert >/dev/null 2>&1; then
+              IMG_CMD="convert"
+            else
+              sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+              IMG_CMD="convert"
+            fi
+
+            set_icon() {
+              DIR="$1"
+              SIZE="$2"
+              FG_SIZE="$3"
+              if [ -d "$DIR" ]; then
+                "$IMG_CMD" "$ICON_SRC" -resize "${SIZE}x${SIZE}^" -gravity center -extent "${SIZE}x${SIZE}" "PNG32:$DIR/ic_launcher.png"
+                "$IMG_CMD" "$ICON_SRC" -resize "${SIZE}x${SIZE}^" -gravity center -extent "${SIZE}x${SIZE}" "PNG32:$DIR/ic_launcher_round.png"
+                "$IMG_CMD" "$ICON_SRC" -resize "${FG_SIZE}x${FG_SIZE}" -gravity center -background none -extent "${FG_SIZE}x${FG_SIZE}" "PNG32:$DIR/ic_launcher_foreground.png"
               fi
-            done
+            }
+
+            set_icon "android/app/src/main/res/mipmap-mdpi" 48 108
+            set_icon "android/app/src/main/res/mipmap-hdpi" 72 162
+            set_icon "android/app/src/main/res/mipmap-xhdpi" 96 216
+            set_icon "android/app/src/main/res/mipmap-xxhdpi" 144 324
+            set_icon "android/app/src/main/res/mipmap-xxxhdpi" 192 432
           fi
 
       - name: Build Debug APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload app-debug.apk
         uses: actions/upload-artifact@v4
