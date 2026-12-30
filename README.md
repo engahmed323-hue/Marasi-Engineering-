@@ -1,11 +1,24 @@
-<div align="center">
+# مراسي للخدمات الهندسية والتوريدات (Marasi Engineering Services & Supplies)
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+منصة ويب وتطبيق أندرويد متكامل لعرض الخدمات الهندسية والصيانة والتوريدات الصناعية، وإصدار طلبات وعروض الأسعار الرسمية بصيغة **PDF بمقاس A4** مع لوحة إدارة كاملة محمية بكلمة سر.
 
-  <h1>Built with AI Studio</h2>
+## أبرز المميزات
+- واجهة هادئة وبسيطة تدعم العربية (`RTL`) مع إمكانية التبديل للإنجليزية (`LTR`).
+- حفظ تلقائي لجميع البيانات داخل `localStorage` للعمل بكفاءة داخل المتصفح وتطبيق **Android APK** بدون خادم خارجي.
+- لوحة إدارة محمية بكلمة سر (الافتراضية: `12345`) مع إمكانية تغييرها من الإعدادات.
+- التحكم الكامل في الأقسام الرئيسية والفرعية، بيانات الشركة، الشعار، الصورة المائية، الدباجة، الشروط، والنسخ الاحتياطي `JSON`.
+- نموذج عرض سعر رسمي **A4** من 5 أعمدة بالترتيب: `مسلسل | توصيف | الوحدة | الكمية | السعر` مع دعم التحميل المباشر PDF والطباعة A4.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## استبدال الشعار `icon.png`
+يمكنك رفع شعار الشركة `icon.png` مباشرة من داخل **لوحة الإدارة → بيانات الشركة**، كما يمكنك وضع ملف `icon.png` في مجلد المشروع الرئيسي أو `public/icon.png` ليتم استخدامه تلقائياً كأيقونة عند بناء تطبيق الأندرويد APK عبر GitHub Actions.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## التشغيل المحلي
+```bash
+npm install --legacy-peer-deps
+npm run dev
+```
 
-</div>
+## النشر على GitHub Pages وبناء ملف APK
+المشروع معد مسبقاً بمسارات نسبية (`base: './'`) ويحتوي على ملفات GitHub Actions:
+- `.github/workflows/pages.yml`: للنشر التلقائي على GitHub Pages.
+- `.github/workflows/android-apk.yml`: لتوليد وتحميل ملف `app-debug.apk` عبر Capacitor Android.

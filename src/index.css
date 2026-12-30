@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "El Messiri", "Tajawal", sans-serif;
+  --font-brand: "El Messiri", "Tajawal", sans-serif;
+  --font-sans: "Tajawal", system-ui, -apple-system, sans-serif;
+
+  --color-canvas: #F8F8F6;
+  --color-surface: #FFFFFF;
+  --color-studio: #F2F2EE;
+  --color-hairline: #E2E2DC;
+  --color-ink: #141413;
+  --color-ink-muted: #5F5F59;
+  --color-accent: #2F4838;
+  --color-accent-hover: #24382B;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+
+  html[lang="en"] {
+    --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-brand: "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-display);
+  }
+
+  button, a, input, select, textarea {
+    outline-color: var(--color-accent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Official A4 Quotation Print Layout */
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  #marasi-a4-print-root,
+  #marasi-a4-print-root * {
+    visibility: visible !important;
+  }
+
+  #marasi-a4-print-root {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: visible !important;
+    z-index: 99999 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
