@@ -958,11 +958,11 @@ export default function App() {
           lang={lang}
           enabled={settings.introEnabled !== false}
           musicEnabled={settings.introMusicEnabled !== false}
-          voiceEnabled={settings.introVoiceEnabled !== false}
-          musicVolume={settings.introMusicVolume ?? 0.85}
-          voiceVolume={settings.introVoiceVolume ?? 1}
-          durationSec={settings.introDurationSec ?? 5.5}
-          voiceDelaySec={settings.introVoiceDelaySec ?? 1.5}
+          voiceEnabled={settings.introVoiceEnabled === true}
+          musicVolume={settings.introMusicVolume ?? 1}
+          voiceVolume={settings.introVoiceVolume ?? 0}
+          durationSec={settings.introDurationSec ?? 6.5}
+          voiceDelaySec={settings.introVoiceDelaySec ?? 0}
           customMusicSrc={introAudio.musicDataUrl}
           customVoiceSrc={introAudio.voiceDataUrl}
           onComplete={() => setShowIntro(false)}

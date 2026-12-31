@@ -166,11 +166,11 @@ export function buildPublicSettingsCloudPayload(
     termsEn: clampString(settings.termsEn, 3000),
     introEnabled: settings.introEnabled !== false,
     introMusicEnabled: settings.introMusicEnabled !== false,
-    introVoiceEnabled: settings.introVoiceEnabled !== false,
-    introMusicVolume: clampNumber(settings.introMusicVolume, 0, 1, 0.85),
-    introVoiceVolume: clampNumber(settings.introVoiceVolume, 0, 1, 1),
-    introDurationSec: clampNumber(settings.introDurationSec, 2, 10, 5.5),
-    introVoiceDelaySec: clampNumber(settings.introVoiceDelaySec, 0, 8, 1.5),
+    introVoiceEnabled: settings.introVoiceEnabled === true,
+    introMusicVolume: clampNumber(settings.introMusicVolume, 0, 1, 1),
+    introVoiceVolume: clampNumber(settings.introVoiceVolume, 0, 1, 0),
+    introDurationSec: clampNumber(settings.introDurationSec, 2, 10, 6.5),
+    introVoiceDelaySec: clampNumber(settings.introVoiceDelaySec, 0, 8, 0),
     updatedAt: timestampValue,
   };
 

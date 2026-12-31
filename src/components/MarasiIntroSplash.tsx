@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import { Language } from '../types/store';
+import {
+  createIntroAudioPlayer,
+  IntroPlaybackController,
+} from '../utils/introAudioPlayer';
 
 interface MarasiIntroSplashProps {
   logoSrc: string;
@@ -25,6 +29,16 @@ interface DockTransform {
   scale: number;
 }
 
+interface PlaybackSnapshot {
+  enabled: boolean;
+  musicSrc: string | null;
+  voiceSrc: string | null;
+  musicVolume: number;
+  voiceVolume: number;
+  durationSec: number;
+  voiceDelaySec: number;
+}
+
 const DEFAULT_MUSIC_SRC = './marasi-music.mp3';
 const DEFAULT_VOICE_SRC = './marasi-voice.mp3';
 
@@ -35,11 +49,10 @@ function clamp(val: number, min: number, max: number): number {
 
 /**
  * Executive configurable whole-logo cinematic startup intro (2s - 10s):
- * - Enlarged real Marasi emblem spins smoothly dead-center with dual orbital rings,
- *   double metallic gold sheen sweep, and warm handshake spotlight halo.
- * - Independent music and female voiceover tracks with separate admin enable/mute,
- *   volume sliders, start delay, custom uploaded audio, and automatic ducking.
- * - Smoothly shrinks and docks straight onto the Hero logo before revealing the app.
+ * - Snapshots its audio/duration settings ONCE on mount so background cloud
+ *   refreshes arriving mid-intro NEVER interrupt, restart, or stutter playback.
+ * - Uses single-instance Web Audio API (`introAudioPlayer.ts`) for gapless,
+ *   stutter-free playback on both desktop browsers and Android WebView APKs.
  */
 export function MarasiIntroSplash({
   logoSrc,
@@ -48,15 +61,44 @@ export function MarasiIntroSplash({
   lang,
   enabled = true,
   musicEnabled = true,
-  voiceEnabled = true,
-  musicVolume = 0.85,
-  voiceVolume = 1,
-  durationSec = 5.5,
-  voiceDelaySec = 1.5,
+  voiceEnabled = false,
+  musicVolume = 1,
+  voiceVolume = 0,
+  durationSec = 6.5,
+  voiceDelaySec = 0,
   customMusicSrc,
   customVoiceSrc,
   onComplete,
 }: MarasiIntroSplashProps) {
+  // Freeze playback settings once per mount so remote Firestore updates cannot restart audio mid-song
+  const snapshotRef = useRef<PlaybackSnapshot | null>(null);
+  if (!snapshotRef.current) {
+    const safeDur = clamp(durationSec, 2, 10);
+    const safeMusicVol = clamp(musicVolume, 0, 1);
+    const safeVoiceVol = clamp(voiceVolume, 0, 1);
+    const safeVoiceDelay = clamp(voiceDelaySec, 0, Math.max(0, safeDur - 0.8));
+    snapshotRef.current = {
+      enabled,
+      musicSrc:
+        musicEnabled && safeMusicVol > 0
+          ? customMusicSrc && customMusicSrc.startsWith('data:audio/')
+            ? customMusicSrc
+            : DEFAULT_MUSIC_SRC
+          : null,
+      voiceSrc:
+        voiceEnabled && safeVoiceVol > 0
+          ? customVoiceSrc && customVoiceSrc.startsWith('data:audio/')
+            ? customVoiceSrc
+            : DEFAULT_VOICE_SRC
+          : null,
+      musicVolume: safeMusicVol,
+      voiceVolume: safeVoiceVol,
+      durationSec: safeDur,
+      voiceDelaySec: safeVoiceDelay,
+    };
+  }
+  const snap = snapshotRef.current;
+
   const [phase, setPhase] = useState<'play' | 'dock' | 'done'>('play');
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [dockTransform, setDockTransform] = useState<DockTransform>({
@@ -66,121 +108,40 @@ export function MarasiIntroSplash({
   });
 
   const stageRef = useRef<HTMLDivElement>(null);
-  const musicAudioRef = useRef<HTMLAudioElement | null>(null);
-  const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
-  const voiceTimerRef = useRef<number | null>(null);
-  const fadeIntervalRef = useRef<number | null>(null);
+  const playerRef = useRef<IntroPlaybackController | null>(null);
   const doneCalledRef = useRef(false);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
-  const safeDurationSec = clamp(durationSec, 2, 10);
-  const safeDurationMs = Math.round(safeDurationSec * 1000);
-  const safeMusicVol = clamp(musicVolume, 0, 1);
-  const safeVoiceVol = clamp(voiceVolume, 0, 1);
-  const safeVoiceDelaySec = clamp(voiceDelaySec, 0, Math.max(0, safeDurationSec - 0.8));
-
-  const shouldPlayMusic = musicEnabled && safeMusicVol > 0;
-  const shouldPlayVoice = voiceEnabled && safeVoiceVol > 0;
-
-  const musicSrc =
-    customMusicSrc && customMusicSrc.startsWith('data:audio/')
-      ? customMusicSrc
-      : DEFAULT_MUSIC_SRC;
-  const voiceSrc =
-    customVoiceSrc && customVoiceSrc.startsWith('data:audio/')
-      ? customVoiceSrc
-      : DEFAULT_VOICE_SRC;
-
-  const clearTimers = useCallback(() => {
-    if (voiceTimerRef.current !== null) {
-      window.clearTimeout(voiceTimerRef.current);
-      voiceTimerRef.current = null;
+  const stopPlayer = useCallback(() => {
+    if (playerRef.current) {
+      playerRef.current.stop();
+      playerRef.current = null;
     }
-    if (fadeIntervalRef.current !== null) {
-      window.clearInterval(fadeIntervalRef.current);
-      fadeIntervalRef.current = null;
-    }
-  }, []);
-
-  const stopAllAudio = useCallback(() => {
-    clearTimers();
-    const stopOne = (el: HTMLAudioElement | null) => {
-      if (!el) return;
-      try {
-        el.pause();
-        el.currentTime = 0;
-      } catch {
-        // Ignore teardown errors
-      }
-    };
-    stopOne(musicAudioRef.current);
-    stopOne(voiceAudioRef.current);
-    musicAudioRef.current = null;
-    voiceAudioRef.current = null;
-  }, [clearTimers]);
-
-  const fadeOutMusic = useCallback(() => {
-    const music = musicAudioRef.current;
-    if (!music || music.paused) return;
-    if (fadeIntervalRef.current !== null) {
-      window.clearInterval(fadeIntervalRef.current);
-    }
-    const startVol = music.volume;
-    const steps = 12;
-    let step = 0;
-    fadeIntervalRef.current = window.setInterval(() => {
-      step += 1;
-      const factor = Math.max(0, 1 - step / steps);
-      try {
-        music.volume = startVol * factor;
-      } catch {
-        // Ignore volume errors
-      }
-      if (step >= steps && fadeIntervalRef.current !== null) {
-        window.clearInterval(fadeIntervalRef.current);
-        fadeIntervalRef.current = null;
-        try {
-          music.pause();
-        } catch {
-          // ignore
-        }
-      }
-    }, 55);
   }, []);
 
   const finish = useCallback(() => {
     if (doneCalledRef.current) return;
     doneCalledRef.current = true;
-    stopAllAudio();
+    stopPlayer();
     setPhase('done');
-    onComplete();
-  }, [onComplete, stopAllAudio]);
+    onCompleteRef.current();
+  }, [stopPlayer]);
 
-  const handleEnableAudio = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation();
-      setAudioBlocked(false);
-      const music = musicAudioRef.current;
-      const voice = voiceAudioRef.current;
-      if (music && shouldPlayMusic) {
-        music.currentTime = 0;
-        music.volume = safeMusicVol;
-        void music.play().catch(() => {
-          // ignore
-        });
+  const handleEnableAudio = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    const player = playerRef.current;
+    if (!player) return;
+    void player.unlockAndStart().then((ok) => {
+      if (ok) {
+        setAudioBlocked(false);
       }
-      if (voice && shouldPlayVoice) {
-        voice.currentTime = 0;
-        voice.volume = safeVoiceVol;
-        void voice.play().catch(() => {
-          // ignore
-        });
-      }
-    },
-    [safeMusicVol, safeVoiceVol, shouldPlayMusic, shouldPlayVoice]
-  );
+    });
+  }, []);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !enabled) {
+    const cfg = snapshotRef.current;
+    if (typeof window === 'undefined' || !cfg || !cfg.enabled) {
       finish();
       return;
     }
@@ -196,61 +157,32 @@ export function MarasiIntroSplash({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
-    // Set up independent music & voiceover audio tracks
-    let anyBlocked = false;
-    const handleBlocked = () => {
-      anyBlocked = true;
-      setAudioBlocked(true);
-    };
-
-    const duckMusic = (ducked: boolean) => {
-      const m = musicAudioRef.current;
-      if (!m || fadeIntervalRef.current !== null) return;
-      try {
-        m.volume = ducked ? safeMusicVol * 0.58 : safeMusicVol;
-      } catch {
-        // ignore
-      }
-    };
-
-    if (shouldPlayMusic) {
-      const music = new Audio(musicSrc);
-      music.preload = 'auto';
-      music.volume = safeMusicVol;
-      musicAudioRef.current = music;
-      void music.play().catch(handleBlocked);
+    const hasAnyAudio = Boolean(cfg.musicSrc || cfg.voiceSrc);
+    if (hasAnyAudio) {
+      playerRef.current = createIntroAudioPlayer({
+        musicSrc: cfg.musicSrc,
+        musicVolume: cfg.musicVolume,
+        voiceSrc: cfg.voiceSrc,
+        voiceVolume: cfg.voiceVolume,
+        voiceDelaySec: cfg.voiceDelaySec,
+        onBlocked: () => {
+          if (!doneCalledRef.current) {
+            setAudioBlocked(true);
+          }
+        },
+        onStarted: () => {
+          if (!doneCalledRef.current) {
+            setAudioBlocked(false);
+          }
+        },
+      });
     }
 
-    if (shouldPlayVoice) {
-      const voice = new Audio(voiceSrc);
-      voice.preload = 'auto';
-      voice.volume = safeVoiceVol;
-      voice.addEventListener('play', () => duckMusic(true));
-      voice.addEventListener('ended', () => duckMusic(false));
-      voice.addEventListener('pause', () => duckMusic(false));
-      voiceAudioRef.current = voice;
+    const durationMs = Math.round(cfg.durationSec * 1000);
+    const dockAtMs = Math.max(900, durationMs - 860);
 
-      const startVoice = () => {
-        if (doneCalledRef.current || !voiceAudioRef.current) return;
-        void voiceAudioRef.current.play().catch(() => {
-          if (!anyBlocked) handleBlocked();
-        });
-      };
-
-      if (safeVoiceDelaySec <= 0.05) {
-        startVoice();
-      } else {
-        voiceTimerRef.current = window.setTimeout(
-          startVoice,
-          Math.round(safeVoiceDelaySec * 1000)
-        );
-      }
-    }
-
-    // Shrink & dock straight onto the live Hero logo ~860ms before the end
-    const dockAtMs = Math.max(900, safeDurationMs - 860);
     const dockTimer = window.setTimeout(() => {
-      fadeOutMusic();
+      playerRef.current?.fadeOut(720);
       const target = document.querySelector('[data-marasi-hero-logo="true"]');
       const stageEl = stageRef.current;
 
@@ -275,45 +207,34 @@ export function MarasiIntroSplash({
 
     const endTimer = window.setTimeout(() => {
       finish();
-    }, safeDurationMs);
+    }, durationMs);
 
     return () => {
       window.clearTimeout(dockTimer);
       window.clearTimeout(endTimer);
-      stopAllAudio();
+      stopPlayer();
       document.body.style.overflow = prevOverflow;
     };
-  }, [
-    enabled,
-    fadeOutMusic,
-    finish,
-    musicSrc,
-    safeDurationMs,
-    safeMusicVol,
-    safeVoiceDelaySec,
-    safeVoiceVol,
-    shouldPlayMusic,
-    shouldPlayVoice,
-    stopAllAudio,
-    voiceSrc,
-  ]);
+    // Intentionally run once per mount using frozen snapshotRef so remote cloud updates never stutter/restart audio
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (phase === 'done') return null;
 
   const isDocking = phase === 'dock';
   const title = lang === 'en' ? companyNameEn : companyNameAr;
 
-  // Dynamic motion timings matched smoothly to duration (2s - 10s)
-  const spinDur = clamp(safeDurationSec * 0.42, 1.4, 2.8);
-  const orbitDur = clamp(safeDurationSec * 0.78, 1.8, 8.2);
-  const sheen1Delay = clamp(safeDurationSec * 0.25, 0.5, 1.9);
-  const sheen2Delay = clamp(safeDurationSec * 0.52, 1.1, 4.4);
+  const safeDur = snap.durationSec;
+  const spinDur = clamp(safeDur * 0.4, 1.4, 2.8);
+  const orbitDur = clamp(safeDur * 0.78, 1.8, 8.2);
+  const sheen1Delay = clamp(safeDur * 0.24, 0.5, 1.9);
+  const sheen2Delay = clamp(safeDur * 0.52, 1.1, 4.4);
   const handshakeDelay = clamp(
-    shouldPlayVoice ? safeVoiceDelaySec : safeDurationSec * 0.3,
+    snap.voiceSrc ? snap.voiceDelaySec : safeDur * 0.3,
     0.4,
-    Math.max(0.5, safeDurationSec - 1.5)
+    Math.max(0.5, safeDur - 1.5)
   );
-  const captionDelay = clamp(safeDurationSec * 0.22, 0.35, 1.5);
+  const captionDelay = clamp(safeDur * 0.22, 0.35, 1.5);
 
   return (
     <div
@@ -384,7 +305,7 @@ export function MarasiIntroSplash({
             />
           </div>
 
-          {/* Warm gold spotlight pulse highlighting the handshake synchronized with voice */}
+          {/* Warm gold spotlight pulse highlighting the handshake */}
           <div
             className="marasi-intro-handshake pointer-events-none absolute rounded-full"
             style={{
@@ -420,7 +341,7 @@ export function MarasiIntroSplash({
       </div>
 
       {/* Subtle sound button shown ONLY if browser autoplay policy muted audio */}
-      {audioBlocked && (shouldPlayMusic || shouldPlayVoice) && !isDocking && (
+      {audioBlocked && Boolean(snap.musicSrc || snap.voiceSrc) && !isDocking && (
         <button
           type="button"
           onClick={handleEnableAudio}

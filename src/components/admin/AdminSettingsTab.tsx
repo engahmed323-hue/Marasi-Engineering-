@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { MAX_INTRO_AUDIO_CHARS } from '../../utils/firestorePayloads';
 import { readImageFileAsDataUrl } from '../../utils/imageUpload';
+import { registerExclusiveAudio, stopActiveIntroAudio } from '../../utils/introAudioPlayer';
 import {
   getEffectiveMobileNumbers,
   getEffectiveWhatsAppNumbers,
@@ -90,26 +91,39 @@ export function AdminSettingsTab({
       stopPreviewTrack();
       return;
     }
-    stopPreviewTrack();
+    stopActiveIntroAudio();
     const src =
       track === 'music'
         ? introAudio.musicDataUrl || './marasi-music.mp3'
         : introAudio.voiceDataUrl || './marasi-voice.mp3';
     const volume =
       track === 'music'
-        ? (settings.introMusicVolume ?? 0.85)
-        : (settings.introVoiceVolume ?? 1);
+        ? (settings.introMusicVolume ?? 1)
+        : (settings.introVoiceVolume ?? 0);
     const el = new Audio(src);
-    el.volume = Math.max(0, Math.min(1, volume));
-    el.addEventListener('ended', () => setPlayingTrack(null));
-    el.addEventListener('error', () => {
+    el.volume = Math.max(0, Math.min(1, volume || 1));
+    const stopEl = () => {
+      try {
+        el.pause();
+        el.currentTime = 0;
+      } catch {
+        // ignore
+      }
+      if (previewAudioRef.current === el) {
+        previewAudioRef.current = null;
+      }
       setPlayingTrack(null);
+    };
+    el.addEventListener('ended', stopEl);
+    el.addEventListener('error', () => {
+      stopEl();
       onNotify(isEn ? 'Could not play audio clip.' : 'تعذر تشغيل المقطع الصوتي.');
     });
+    registerExclusiveAudio(stopEl);
     previewAudioRef.current = el;
     setPlayingTrack(track);
     void el.play().catch(() => {
-      setPlayingTrack(null);
+      stopEl();
       onNotify(isEn ? 'Audio playback was blocked.' : 'المتصفح منع تشغيل الصوت.');
     });
   };
@@ -192,11 +206,11 @@ export function AdminSettingsTab({
 
   const introEnabled = settings.introEnabled !== false;
   const introMusicEnabled = settings.introMusicEnabled !== false;
-  const introVoiceEnabled = settings.introVoiceEnabled !== false;
-  const introMusicVolume = settings.introMusicVolume ?? 0.85;
-  const introVoiceVolume = settings.introVoiceVolume ?? 1;
-  const introDurationSec = settings.introDurationSec ?? 5.5;
-  const introVoiceDelaySec = settings.introVoiceDelaySec ?? 1.5;
+  const introVoiceEnabled = settings.introVoiceEnabled === true;
+  const introMusicVolume = settings.introMusicVolume ?? 1;
+  const introVoiceVolume = settings.introVoiceVolume ?? 0;
+  const introDurationSec = settings.introDurationSec ?? 6.5;
+  const introVoiceDelaySec = settings.introVoiceDelaySec ?? 0;
 
   const mobileList = Array.isArray(settings.mobileNumbers)
     ? settings.mobileNumbers
@@ -688,8 +702,8 @@ export function AdminSettingsTab({
                   ? 'Active source: Custom uploaded music'
                   : 'المصدر الحالي: موسيقى مخصصة مرفوعة'
                 : isEn
-                  ? 'Active source: Default startup music (10s)'
-                  : 'المصدر الحالي: الموسيقى الافتراضية (10 ثواني)'}
+                  ? 'Active source: Default startup music (6.3s)'
+                  : 'المصدر الحالي: الموسيقى الافتراضية (6.3 ثانية)'}
             </p>
 
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
