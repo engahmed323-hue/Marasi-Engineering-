@@ -27,6 +27,7 @@ import {
   CatalogItem,
   CompanySettings,
   CustomerInfo,
+  IntroAudioConfig,
   Language,
   MainCategory,
   RfqLineItem,
@@ -37,10 +38,12 @@ import {
   createAdminQuoteInCloud,
   deleteAdminQuoteInCloud,
   loadAdminPinConfig,
+  loadIntroAudioConfig,
   loadPublicAnnouncements,
   loadPublicCatalog,
   loadPublicSiteSettings,
   publishAdminPinConfig,
+  publishIntroAudioConfig,
   publishPublicAnnouncements,
   publishPublicCatalog,
   savePublicSiteSettings,
@@ -71,6 +74,7 @@ const STORAGE_KEYS = {
   quotes: 'marasi_quotes_v1',
   adminPin: 'marasi_admin_pin_v1',
   adminPinConfig: 'marasi_admin_pin_hash_v1',
+  introAudio: 'marasi_intro_audio_v1',
 };
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -114,6 +118,18 @@ export default function App() {
       merged.watermarkImage = DEFAULT_SETTINGS.watermarkImage;
     }
     return merged;
+  });
+
+  const [introAudio, setIntroAudio] = useState<IntroAudioConfig>(() => {
+    const saved = readStorage<unknown>(STORAGE_KEYS.introAudio, null);
+    if (saved && typeof saved === 'object') {
+      const obj = saved as Record<string, unknown>;
+      return {
+        musicDataUrl: typeof obj.musicDataUrl === 'string' ? obj.musicDataUrl : '',
+        voiceDataUrl: typeof obj.voiceDataUrl === 'string' ? obj.voiceDataUrl : '',
+      };
+    }
+    return { musicDataUrl: '', voiceDataUrl: '' };
   });
 
   const [mainCategories, setMainCategories] = useState<MainCategory[]>(() => {
@@ -175,7 +191,8 @@ export default function App() {
   );
 
   const [activePage, setActivePage] = useState<ActivePage>('home');
-  const [showIntro, setShowIntro] = useState(true);
+  const [showIntro, setShowIntro] = useState(() => settings.introEnabled !== false);
+  const [introRunKey, setIntroRunKey] = useState(0);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
 
   const [activeMainCategoryId, setActiveMainCategoryId] = useState<string | 'all' | null>(
@@ -213,6 +230,7 @@ export default function App() {
   }, [lang, settings.companyNameAr, settings.companyNameEn]);
 
   useEffect(() => writeStorage(STORAGE_KEYS.settings, settings), [settings]);
+  useEffect(() => writeStorage(STORAGE_KEYS.introAudio, introAudio), [introAudio]);
   useEffect(() => writeStorage(STORAGE_KEYS.categories, mainCategories), [mainCategories]);
   useEffect(() => writeStorage(STORAGE_KEYS.items, items), [items]);
   useEffect(() => writeStorage(STORAGE_KEYS.announcements, announcements), [announcements]);
@@ -244,6 +262,13 @@ export default function App() {
       void loadPublicSiteSettings().then((remote) => {
         if (!active || !remote) return;
         setSettings((prev) => ({ ...prev, ...remote }));
+        if (remote.introEnabled === false) {
+          setShowIntro(false);
+        }
+      });
+      void loadIntroAudioConfig().then((remoteAudio) => {
+        if (!active || !remoteAudio) return;
+        setIntroAudio(remoteAudio);
       });
       void loadPublicCatalog().then((remoteCatalog) => {
         if (!active || !remoteCatalog) return;
@@ -738,16 +763,17 @@ export default function App() {
     setIsPublishingSettings(true);
     try {
       await savePublicSiteSettings(settings);
+      await publishIntroAudioConfig(introAudio);
       showToast(
         isEn
-          ? 'Company info & logo published to all apps.'
-          : 'تم نشر بيانات الشركة والشعار لجميع العملاء بنجاح.'
+          ? 'Company info, logo & intro audio published to all apps.'
+          : 'تم نشر بيانات الشركة والشعار وإعدادات الافتتاحية والصوت لجميع العملاء.'
       );
     } catch {
       showToast(
         isEn
-          ? 'Failed to publish company info. Please retry.'
-          : 'تعذر نشر بيانات الشركة سحابياً. يرجى المحاولة مرة أخرى.'
+          ? 'Failed to publish settings. Please retry.'
+          : 'تعذر نشر الإعدادات سحابياً. يرجى المحاولة مرة أخرى.'
       );
     } finally {
       setIsPublishingSettings(false);
@@ -925,10 +951,20 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[#F8F8F6] text-[#141413]">
       {showIntro && (
         <MarasiIntroSplash
+          key={introRunKey}
           logoSrc={settings.logoImage}
           companyNameAr={settings.companyNameAr}
           companyNameEn={settings.companyNameEn}
           lang={lang}
+          enabled={settings.introEnabled !== false}
+          musicEnabled={settings.introMusicEnabled !== false}
+          voiceEnabled={settings.introVoiceEnabled !== false}
+          musicVolume={settings.introMusicVolume ?? 0.85}
+          voiceVolume={settings.introVoiceVolume ?? 1}
+          durationSec={settings.introDurationSec ?? 5.5}
+          voiceDelaySec={settings.introVoiceDelaySec ?? 1.5}
+          customMusicSrc={introAudio.musicDataUrl}
+          customVoiceSrc={introAudio.voiceDataUrl}
           onComplete={() => setShowIntro(false)}
         />
       )}
@@ -1079,6 +1115,7 @@ export default function App() {
         lang={lang}
         isOpen={isAdminOpen}
         settings={settings}
+        introAudio={introAudio}
         mainCategories={mainCategories}
         items={items}
         announcements={announcements}
@@ -1106,6 +1143,11 @@ export default function App() {
           }
         }}
         onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
+        onUpdateIntroAudio={(patch) => setIntroAudio((prev) => ({ ...prev, ...patch }))}
+        onPreviewIntro={() => {
+          setIntroRunKey((k) => k + 1);
+          setShowIntro(true);
+        }}
         onSaveCategories={setMainCategories}
         onSaveItems={setItems}
         onSaveAnnouncements={setAnnouncements}

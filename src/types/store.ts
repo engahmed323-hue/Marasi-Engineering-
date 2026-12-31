@@ -46,6 +46,18 @@ export interface CompanySettings {
   preambleEn: string;
   termsAr: string;
   termsEn: string;
+  introEnabled?: boolean;
+  introMusicEnabled?: boolean;
+  introVoiceEnabled?: boolean;
+  introMusicVolume?: number;
+  introVoiceVolume?: number;
+  introDurationSec?: number;
+  introVoiceDelaySec?: number;
+}
+
+export interface IntroAudioConfig {
+  musicDataUrl: string;
+  voiceDataUrl: string;
 }
 
 export interface RfqLineItem {

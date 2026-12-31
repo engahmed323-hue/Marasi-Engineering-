@@ -4,6 +4,7 @@ import {
   AnnouncementItem,
   CatalogItem,
   CompanySettings,
+  IntroAudioConfig,
   Language,
   MainCategory,
   RfqQuoteRecord,
@@ -19,6 +20,7 @@ interface AdminDrawerProps {
   lang: Language;
   isOpen: boolean;
   settings: CompanySettings;
+  introAudio: IntroAudioConfig;
   mainCategories: MainCategory[];
   items: CatalogItem[];
   announcements: AnnouncementItem[];
@@ -36,6 +38,8 @@ interface AdminDrawerProps {
   onClose: () => void;
   onLock: () => void;
   onUpdateSettings: (patch: Partial<CompanySettings>) => void;
+  onUpdateIntroAudio: (patch: Partial<IntroAudioConfig>) => void;
+  onPreviewIntro: () => void;
   onSaveCategories: (categories: MainCategory[]) => void;
   onSaveItems: (items: CatalogItem[]) => void;
   onSaveAnnouncements: (announcements: AnnouncementItem[]) => void;
@@ -54,6 +58,7 @@ export function AdminDrawer({
   lang,
   isOpen,
   settings,
+  introAudio,
   mainCategories,
   items,
   announcements,
@@ -71,6 +76,8 @@ export function AdminDrawer({
   onClose,
   onLock,
   onUpdateSettings,
+  onUpdateIntroAudio,
+  onPreviewIntro,
   onSaveCategories,
   onSaveItems,
   onSaveAnnouncements,
@@ -278,10 +285,13 @@ export function AdminDrawer({
             <AdminSettingsTab
               lang={lang}
               settings={settings}
+              introAudio={introAudio}
               isCloudAdmin={isCloudAdmin}
               isPublishingSettings={isPublishingSettings}
               onPublishSettings={onPublishSettings}
               onUpdateSettings={onUpdateSettings}
+              onUpdateIntroAudio={onUpdateIntroAudio}
+              onPreviewIntro={onPreviewIntro}
               onChangePassword={onChangePassword}
               onExportBackup={onExportBackup}
               onImportBackup={onImportBackup}

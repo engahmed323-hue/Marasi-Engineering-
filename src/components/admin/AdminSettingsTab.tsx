@@ -1,19 +1,36 @@
-import { useState } from 'react';
-import { Cloud, Download, ImagePlus, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Cloud,
+  Download,
+  ImagePlus,
+  Music2,
+  Play,
+  Plus,
+  RotateCcw,
+  Square,
+  Trash2,
+  Upload,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { MAX_INTRO_AUDIO_CHARS } from '../../utils/firestorePayloads';
 import { readImageFileAsDataUrl } from '../../utils/imageUpload';
 import {
   getEffectiveMobileNumbers,
   getEffectiveWhatsAppNumbers,
 } from '../../utils/rfqLogic';
-import { CompanySettings, Language } from '../../types/store';
+import { CompanySettings, IntroAudioConfig, Language } from '../../types/store';
 
 interface AdminSettingsTabProps {
   lang: Language;
   settings: CompanySettings;
+  introAudio: IntroAudioConfig;
   isCloudAdmin: boolean;
   isPublishingSettings: boolean;
   onPublishSettings: () => Promise<void>;
   onUpdateSettings: (patch: Partial<CompanySettings>) => void;
+  onUpdateIntroAudio: (patch: Partial<IntroAudioConfig>) => void;
+  onPreviewIntro: () => void;
   onChangePassword: (newPin: string) => Promise<void>;
   onExportBackup: () => void;
   onImportBackup: (file: File) => void;
@@ -24,10 +41,13 @@ interface AdminSettingsTabProps {
 export function AdminSettingsTab({
   lang,
   settings,
+  introAudio,
   isCloudAdmin,
   isPublishingSettings,
   onPublishSettings,
   onUpdateSettings,
+  onUpdateIntroAudio,
+  onPreviewIntro,
   onChangePassword,
   onExportBackup,
   onImportBackup,
@@ -40,6 +60,143 @@ export function AdminSettingsTab({
   const [pinMsg, setPinMsg] = useState('');
   const [isSavingPin, setIsSavingPin] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [playingTrack, setPlayingTrack] = useState<'music' | 'voice' | null>(null);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewAudioRef.current) {
+        previewAudioRef.current.pause();
+        previewAudioRef.current = null;
+      }
+    };
+  }, []);
+
+  const stopPreviewTrack = () => {
+    if (previewAudioRef.current) {
+      try {
+        previewAudioRef.current.pause();
+        previewAudioRef.current.currentTime = 0;
+      } catch {
+        // ignore
+      }
+      previewAudioRef.current = null;
+    }
+    setPlayingTrack(null);
+  };
+
+  const togglePreviewTrack = (track: 'music' | 'voice') => {
+    if (playingTrack === track) {
+      stopPreviewTrack();
+      return;
+    }
+    stopPreviewTrack();
+    const src =
+      track === 'music'
+        ? introAudio.musicDataUrl || './marasi-music.mp3'
+        : introAudio.voiceDataUrl || './marasi-voice.mp3';
+    const volume =
+      track === 'music'
+        ? (settings.introMusicVolume ?? 0.85)
+        : (settings.introVoiceVolume ?? 1);
+    const el = new Audio(src);
+    el.volume = Math.max(0, Math.min(1, volume));
+    el.addEventListener('ended', () => setPlayingTrack(null));
+    el.addEventListener('error', () => {
+      setPlayingTrack(null);
+      onNotify(isEn ? 'Could not play audio clip.' : 'تعذر تشغيل المقطع الصوتي.');
+    });
+    previewAudioRef.current = el;
+    setPlayingTrack(track);
+    void el.play().catch(() => {
+      setPlayingTrack(null);
+      onNotify(isEn ? 'Audio playback was blocked.' : 'المتصفح منع تشغيل الصوت.');
+    });
+  };
+
+  const handleUploadIntroAudio = (track: 'music' | 'voice', file?: File) => {
+    if (!file) return;
+    if (!file.type.startsWith('audio/')) {
+      onNotify(
+        isEn
+          ? 'Please select a valid audio file (MP3, WAV, OGG).'
+          : 'يرجى اختيار ملف صوتي صالح (MP3 أو WAV أو OGG).'
+      );
+      return;
+    }
+    const maxRawBytes = 320 * 1024;
+    if (file.size > maxRawBytes) {
+      onNotify(
+        isEn
+          ? 'Audio file is too large for cloud sync (max 320 KB). Please compress it as MP3 (64-96 kbps, up to 10s).'
+          : 'حجم الملف الصوتي كبير على المزامنة السحابية (الحد الأقصى 320 كيلوبايت). يرجى ضغطه بصيغة MP3 (مدة حتى 10 ثواني).'
+      );
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl.startsWith('data:audio/') || dataUrl.length > MAX_INTRO_AUDIO_CHARS) {
+        onNotify(
+          isEn
+            ? 'Unsupported or oversized audio file.'
+            : 'ملف الصوت غير مدعوم أو حجمه يتجاوز الحد المسموح.'
+        );
+        return;
+      }
+      if (track === 'music') {
+        onUpdateIntroAudio({ musicDataUrl: dataUrl });
+        onUpdateSettings({ introMusicEnabled: true });
+      } else {
+        onUpdateIntroAudio({ voiceDataUrl: dataUrl });
+        onUpdateSettings({ introVoiceEnabled: true });
+      }
+      // Auto-detect clip duration and gently bump intro duration (capped at 10s)
+      const probe = new Audio(dataUrl);
+      probe.addEventListener('loadedmetadata', () => {
+        if (Number.isFinite(probe.duration) && probe.duration > 0) {
+          const detectedSec = Math.min(
+            10,
+            Math.max(
+              2,
+              Math.ceil(
+                (track === 'voice'
+                  ? probe.duration + (settings.introVoiceDelaySec ?? 1.5) + 0.6
+                  : probe.duration + 0.3) * 2
+              ) / 2
+            )
+          );
+          if (detectedSec > (settings.introDurationSec ?? 5.5)) {
+            onUpdateSettings({ introDurationSec: detectedSec });
+          }
+          onNotify(
+            isEn
+              ? `Custom ${track} uploaded (${probe.duration.toFixed(1)}s). Click Publish to sync to all apps.`
+              : `تم رفع الملف الصوتي بنجاح (${probe.duration.toFixed(1)} ثانية). اضغط «نشر الإعدادات» ليصل لكل العملاء.`
+          );
+        }
+      });
+      probe.addEventListener('error', () => {
+        onNotify(
+          isEn
+            ? `Custom ${track} uploaded. Click Publish to sync to all apps.`
+            : 'تم رفع الملف الصوتي. اضغط «نشر الإعدادات» ليصل لكل العملاء.'
+        );
+      });
+    };
+    reader.onerror = () => {
+      onNotify(isEn ? 'Failed to read audio file.' : 'تعذر قراءة الملف الصوتي.');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const introEnabled = settings.introEnabled !== false;
+  const introMusicEnabled = settings.introMusicEnabled !== false;
+  const introVoiceEnabled = settings.introVoiceEnabled !== false;
+  const introMusicVolume = settings.introMusicVolume ?? 0.85;
+  const introVoiceVolume = settings.introVoiceVolume ?? 1;
+  const introDurationSec = settings.introDurationSec ?? 5.5;
+  const introVoiceDelaySec = settings.introVoiceDelaySec ?? 1.5;
 
   const mobileList = Array.isArray(settings.mobileNumbers)
     ? settings.mobileNumbers
@@ -401,6 +558,381 @@ export function AdminSettingsTab({
                 : isEn
                   ? 'Publish Contact Info'
                   : 'نشر بيانات الشركة للجميع'}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* Launch Intro & Audio Controls */}
+      <div className="bg-white border border-[#E2E2DC] rounded-sm p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-[#E2E2DC]">
+          <div className="flex items-center gap-2">
+            <Music2 className="w-4 h-4 text-[#2F4838] shrink-0" />
+            <h3 className="text-sm font-bold text-[#141413]">
+              {isEn
+                ? 'Launch Intro, Music & Voice Settings'
+                : 'إعدادات الافتتاحية والموسيقى والصوت'}
+            </h3>
+          </div>
+          <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={introEnabled}
+              onChange={(e) => onUpdateSettings({ introEnabled: e.target.checked })}
+              className="w-4 h-4 accent-[#2F4838] cursor-pointer"
+            />
+            <span className="font-semibold text-[#141413]">
+              {isEn ? 'Enable Intro' : 'تفعيل شاشة الافتتاحية'}
+            </span>
+          </label>
+        </div>
+
+        {/* Duration Slider (2s - 10s) */}
+        <div className="bg-[#F8F8F6] border border-[#E2E2DC] rounded-sm p-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="intro-duration-range" className="font-semibold text-[#141413]">
+              {isEn ? 'Intro Duration (up to 10 seconds)' : 'المدة الزمنية للافتتاحية (حتى 10 ثواني)'}
+            </label>
+            <span className="px-2 py-0.5 bg-white border border-[#E2E2DC] rounded-sm font-bold text-[#2F4838] tabular-nums">
+              {introDurationSec.toFixed(1)} {isEn ? 's' : 'ثانية'}
+            </span>
+          </div>
+          <input
+            id="intro-duration-range"
+            type="range"
+            min={2}
+            max={10}
+            step={0.5}
+            disabled={!introEnabled}
+            value={introDurationSec}
+            onChange={(e) => {
+              const nextDur = Number(e.target.value);
+              const maxDelay = Math.max(0, Math.min(8, nextDur - 0.5));
+              onUpdateSettings({
+                introDurationSec: nextDur,
+                introVoiceDelaySec: Math.min(introVoiceDelaySec, maxDelay),
+              });
+            }}
+            className="w-full accent-[#2F4838] cursor-pointer disabled:opacity-40"
+          />
+          <div className="flex justify-between text-[10.5px] text-[#5F5F59] tabular-nums">
+            <span>2 {isEn ? 's' : 'ث'}</span>
+            <span>5.5 {isEn ? 's' : 'ث'}</span>
+            <span>10 {isEn ? 's' : 'ث'}</span>
+          </div>
+        </div>
+
+        {/* Independent Music & Voice Tracks */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          {/* Music Card */}
+          <div
+            className={`border rounded-sm p-3.5 space-y-3 transition-opacity ${
+              introEnabled ? 'border-[#E2E2DC] bg-white' : 'border-[#E2E2DC] bg-[#F8F8F6] opacity-60'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {introMusicEnabled ? (
+                  <Volume2 className="w-3.5 h-3.5 text-[#2F4838] shrink-0" />
+                ) : (
+                  <VolumeX className="w-3.5 h-3.5 text-[#991B1B] shrink-0" />
+                )}
+                <span className="font-bold text-[#141413] truncate">
+                  {isEn ? 'Startup Music' : 'موسيقى الافتتاحية'}
+                </span>
+              </div>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  disabled={!introEnabled}
+                  checked={introMusicEnabled}
+                  onChange={(e) =>
+                    onUpdateSettings({ introMusicEnabled: e.target.checked })
+                  }
+                  className="w-3.5 h-3.5 accent-[#2F4838] cursor-pointer"
+                />
+                <span className="text-[11px] text-[#5F5F59]">
+                  {introMusicEnabled
+                    ? isEn
+                      ? 'On'
+                      : 'مفعّلة'
+                    : isEn
+                      ? 'Off'
+                      : 'ملغاة'}
+                </span>
+              </label>
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex justify-between text-[11px] text-[#5F5F59] tabular-nums">
+                <span>{isEn ? 'Music Volume' : 'مستوى صوت الموسيقى'}</span>
+                <span>{Math.round(introMusicVolume * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                disabled={!introEnabled || !introMusicEnabled}
+                value={introMusicVolume}
+                onChange={(e) =>
+                  onUpdateSettings({ introMusicVolume: Number(e.target.value) })
+                }
+                className="w-full accent-[#2F4838] cursor-pointer disabled:opacity-40"
+              />
+            </div>
+
+            <p className="text-[10.5px] text-[#5F5F59]">
+              {introAudio.musicDataUrl
+                ? isEn
+                  ? 'Active source: Custom uploaded music'
+                  : 'المصدر الحالي: موسيقى مخصصة مرفوعة'
+                : isEn
+                  ? 'Active source: Default startup music (10s)'
+                  : 'المصدر الحالي: الموسيقى الافتراضية (10 ثواني)'}
+            </p>
+
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => togglePreviewTrack('music')}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#F8F8F6] border border-[#E2E2DC] rounded-sm text-[#141413] font-medium hover:border-[#141413] cursor-pointer"
+              >
+                {playingTrack === 'music' ? (
+                  <Square className="w-3 h-3 text-[#991B1B]" />
+                ) : (
+                  <Play className="w-3 h-3 text-[#2F4838]" />
+                )}
+                <span>
+                  {playingTrack === 'music'
+                    ? isEn
+                      ? 'Stop'
+                      : 'إيقاف'
+                    : isEn
+                      ? 'Test'
+                      : 'تجربة'}
+                </span>
+              </button>
+
+              <label className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#F8F8F6] border border-[#E2E2DC] rounded-sm text-[#141413] font-medium hover:border-[#141413] cursor-pointer">
+                <Upload className="w-3 h-3 text-[#2F4838]" />
+                <span>{isEn ? 'Replace' : 'تغيير الملف'}</span>
+                <input
+                  type="file"
+                  accept="audio/mpeg,audio/mp3,audio/wav,audio/ogg,audio/*"
+                  className="sr-only"
+                  onChange={(e) => {
+                    handleUploadIntroAudio('music', e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+
+              {introAudio.musicDataUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopPreviewTrack();
+                    onUpdateIntroAudio({ musicDataUrl: '' });
+                    onNotify(
+                      isEn
+                        ? 'Reverted to default startup music.'
+                        : 'تمت استعادة الموسيقى الافتراضية.'
+                    );
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1.5 text-[#991B1B] hover:bg-[#FEF2F2] rounded-sm font-medium cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>{isEn ? 'Default' : 'الافتراضي'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Female Voice Card */}
+          <div
+            className={`border rounded-sm p-3.5 space-y-3 transition-opacity ${
+              introEnabled ? 'border-[#E2E2DC] bg-white' : 'border-[#E2E2DC] bg-[#F8F8F6] opacity-60'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {introVoiceEnabled ? (
+                  <Volume2 className="w-3.5 h-3.5 text-[#2F4838] shrink-0" />
+                ) : (
+                  <VolumeX className="w-3.5 h-3.5 text-[#991B1B] shrink-0" />
+                )}
+                <span className="font-bold text-[#141413] truncate">
+                  {isEn ? 'Voiceover ("Marasi")' : 'صوت البنت (Marasi)'}
+                </span>
+              </div>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  disabled={!introEnabled}
+                  checked={introVoiceEnabled}
+                  onChange={(e) =>
+                    onUpdateSettings({ introVoiceEnabled: e.target.checked })
+                  }
+                  className="w-3.5 h-3.5 accent-[#2F4838] cursor-pointer"
+                />
+                <span className="text-[11px] text-[#5F5F59]">
+                  {introVoiceEnabled
+                    ? isEn
+                      ? 'On'
+                      : 'مفعّل'
+                    : isEn
+                      ? 'Off'
+                      : 'ملغى'}
+                </span>
+              </label>
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex justify-between text-[11px] text-[#5F5F59] tabular-nums">
+                <span>{isEn ? 'Voice Volume' : 'مستوى صوت البنت'}</span>
+                <span>{Math.round(introVoiceVolume * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                disabled={!introEnabled || !introVoiceEnabled}
+                value={introVoiceVolume}
+                onChange={(e) =>
+                  onUpdateSettings({ introVoiceVolume: Number(e.target.value) })
+                }
+                className="w-full accent-[#2F4838] cursor-pointer disabled:opacity-40"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex justify-between text-[11px] text-[#5F5F59] tabular-nums">
+                <span>{isEn ? 'Voice Start Delay' : 'توقيت بدء الصوت'}</span>
+                <span>
+                  {introVoiceDelaySec.toFixed(1)} {isEn ? 's' : 'ث'}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={Math.max(0, Math.min(8, introDurationSec - 0.5))}
+                step={0.5}
+                disabled={!introEnabled || !introVoiceEnabled}
+                value={Math.min(introVoiceDelaySec, Math.max(0, introDurationSec - 0.5))}
+                onChange={(e) =>
+                  onUpdateSettings({ introVoiceDelaySec: Number(e.target.value) })
+                }
+                className="w-full accent-[#2F4838] cursor-pointer disabled:opacity-40"
+              />
+            </div>
+
+            <p className="text-[10.5px] text-[#5F5F59]">
+              {introAudio.voiceDataUrl
+                ? isEn
+                  ? 'Active source: Custom uploaded voice'
+                  : 'المصدر الحالي: صوت مخصص مرفوع'
+                : isEn
+                  ? 'Active source: Default "Marasi Engineering"'
+                  : 'المصدر الحالي: صوت Marasi Engineering الافتراضي'}
+            </p>
+
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => togglePreviewTrack('voice')}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#F8F8F6] border border-[#E2E2DC] rounded-sm text-[#141413] font-medium hover:border-[#141413] cursor-pointer"
+              >
+                {playingTrack === 'voice' ? (
+                  <Square className="w-3 h-3 text-[#991B1B]" />
+                ) : (
+                  <Play className="w-3 h-3 text-[#2F4838]" />
+                )}
+                <span>
+                  {playingTrack === 'voice'
+                    ? isEn
+                      ? 'Stop'
+                      : 'إيقاف'
+                    : isEn
+                      ? 'Test'
+                      : 'تجربة'}
+                </span>
+              </button>
+
+              <label className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#F8F8F6] border border-[#E2E2DC] rounded-sm text-[#141413] font-medium hover:border-[#141413] cursor-pointer">
+                <Upload className="w-3 h-3 text-[#2F4838]" />
+                <span>{isEn ? 'Replace' : 'تغيير الملف'}</span>
+                <input
+                  type="file"
+                  accept="audio/mpeg,audio/mp3,audio/wav,audio/ogg,audio/*"
+                  className="sr-only"
+                  onChange={(e) => {
+                    handleUploadIntroAudio('voice', e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+
+              {introAudio.voiceDataUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopPreviewTrack();
+                    onUpdateIntroAudio({ voiceDataUrl: '' });
+                    onNotify(
+                      isEn
+                        ? 'Reverted to default voiceover.'
+                        : 'تمت استعادة الصوت الافتراضي.'
+                    );
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1.5 text-[#991B1B] hover:bg-[#FEF2F2] rounded-sm font-medium cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>{isEn ? 'Default' : 'الافتراضي'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <p className="text-[11px] text-[#5F5F59] leading-relaxed">
+          {isEn
+            ? 'For custom audio files synced to all customer apps, upload compressed MP3/WAV/OGG clips up to 320 KB each (up to 10s). Click Publish below to apply changes to web and mobile apps.'
+            : 'لرفع صوت أو موسيقى مخصصة تصل تلقائياً لجميع العملاء، يُفضّل ملف MP3/WAV/OGG مضغوط بحجم أقصى 320 كيلوبايت لكل مقطع (حتى 10 ثواني). اضغط «نشر الإعدادات» لحفظها وتطبيقها على الويب والتطبيق.'}
+        </p>
+
+        <div className="pt-2 border-t border-[#E2E2DC] flex flex-wrap items-center justify-between gap-2.5">
+          <button
+            type="button"
+            disabled={!introEnabled}
+            onClick={() => {
+              stopPreviewTrack();
+              onPreviewIntro();
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#141413] text-white font-medium rounded-sm hover:bg-[#2F4838] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
+          >
+            <Play className="w-3.5 h-3.5" />
+            <span>
+              {isEn ? 'Preview Intro & Audio' : 'معاينة الافتتاحية والصوت'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!isCloudAdmin || isPublishingSettings}
+            onClick={() => void onPublishSettings()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#2F4838] text-white font-medium rounded-sm hover:bg-[#24382B] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
+          >
+            <Cloud className="w-3.5 h-3.5" />
+            <span>
+              {isPublishingSettings
+                ? isEn
+                  ? 'Publishing...'
+                  : 'جارٍ النشر...'
+                : isEn
+                  ? 'Publish Settings & Audio'
+                  : 'نشر الإعدادات والصوت للجميع'}
             </span>
           </button>
         </div>

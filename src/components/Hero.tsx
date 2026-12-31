@@ -64,13 +64,13 @@ export function Hero({ lang, settings, onExploreDepartments, onOpenCustomItem }:
         <div className="absolute inset-0 bg-gradient-to-b from-[#F8F8F6]/72 via-[#F8F8F6]/62 to-[#F8F8F6]" />
       </div>
 
-      <div className="relative w-full max-w-[1040px] mx-auto px-5 sm:px-10 py-10 lg:py-14 flex flex-col justify-between">
-        {/* Centered Calm Hero Lockup: Enlarged Emblem above smaller harmonized Company Name */}
+      <div className="relative w-full max-w-[1040px] mx-auto px-5 sm:px-10 py-8 lg:py-12 flex flex-col justify-between">
+        {/* Centered Calm Hero Lockup: Enlarged Emblem lifted neatly above Company Name */}
         <div className="max-w-2xl mx-auto text-center flex flex-col items-center">
           <div className="flex flex-col items-center mb-4">
             <div
               data-marasi-hero-logo="true"
-              className="-mt-4 -mb-6 sm:-mt-5 sm:-mb-8 transition-transform duration-300 hover:scale-[1.03]"
+              className="-mt-6 mb-5 sm:-mt-8 sm:mb-7 transition-transform duration-300 hover:scale-[1.03]"
             >
               <BrandLogo
                 variant="hero"
@@ -82,7 +82,7 @@ export function Hero({ lang, settings, onExploreDepartments, onOpenCustomItem }:
             </div>
 
             <h1
-              className="font-display font-bold text-[#141413] leading-[1.3] tracking-[-0.01em]"
+              className="font-display font-bold text-[#141413] leading-[1.35] tracking-[-0.01em]"
               style={{
                 fontSize: 'clamp(1.3rem, 2.15vw, 1.85rem)',
                 textWrap: 'balance',

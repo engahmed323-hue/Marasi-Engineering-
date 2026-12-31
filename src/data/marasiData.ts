@@ -25,6 +25,13 @@ export const DEFAULT_SETTINGS: CompanySettings = {
     '1. الأسعار الموضحة أعلاه غير شاملة ضريبة القيمة المضافة ما لم يُذكر خلاف ذلك.\n2. مدة صلاحية عرض السعر 15 يوماً من تاريخ الإصدار.\n3. مدة التنفيذ / التوريد تُحدد نهائياً بعد استلام أمر التوريد الرسمي.\n4. تخضع شروط الضمان والدفع للاتفاق التعاقدي المعتمد بين الطرفين.',
   termsEn:
     '1. Prices listed above exclude Value Added Tax (VAT) unless otherwise stated.\n2. This quotation is valid for 15 days from the issue date.\n3. Execution / delivery lead time is confirmed upon receipt of official Purchase Order.\n4. Warranty and payment terms are subject to the mutually approved agreement.',
+  introEnabled: true,
+  introMusicEnabled: true,
+  introVoiceEnabled: true,
+  introMusicVolume: 0.85,
+  introVoiceVolume: 1,
+  introDurationSec: 5.5,
+  introVoiceDelaySec: 1.5,
 };
 
 export const DEFAULT_MAIN_CATEGORIES: MainCategory[] = [

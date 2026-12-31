@@ -17,6 +17,20 @@ export const ADMIN_OWNER_EMAIL = 'eng.ahmed323@gmail.com';
 export const MAX_LOGO_IMAGE_CHARS = 160_000;
 export const MAX_WATERMARK_IMAGE_CHARS = 220_000;
 export const MAX_CATALOG_IMAGE_CHARS = 160_000;
+export const MAX_INTRO_AUDIO_CHARS = 440_000;
+
+export function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, Number(value.toFixed(2))));
+}
+
+export function sanitizeAudioDataUrl(value: unknown, maxChars = MAX_INTRO_AUDIO_CHARS): string {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > maxChars) return '';
+  if (!trimmed.startsWith('data:audio/')) return '';
+  return trimmed;
+}
 
 export function isVerifiedOwnerEmail(email: string | null | undefined, verified: boolean): boolean {
   return Boolean(
@@ -150,6 +164,13 @@ export function buildPublicSettingsCloudPayload(
     preambleEn: clampString(settings.preambleEn, 2000),
     termsAr: clampString(settings.termsAr, 3000),
     termsEn: clampString(settings.termsEn, 3000),
+    introEnabled: settings.introEnabled !== false,
+    introMusicEnabled: settings.introMusicEnabled !== false,
+    introVoiceEnabled: settings.introVoiceEnabled !== false,
+    introMusicVolume: clampNumber(settings.introMusicVolume, 0, 1, 0.85),
+    introVoiceVolume: clampNumber(settings.introVoiceVolume, 0, 1, 1),
+    introDurationSec: clampNumber(settings.introDurationSec, 2, 10, 5.5),
+    introVoiceDelaySec: clampNumber(settings.introVoiceDelaySec, 0, 8, 1.5),
     updatedAt: timestampValue,
   };
 
@@ -249,6 +270,17 @@ export function buildAdminPinCloudPayload(
     pinHash: config.pinHash.trim().toLowerCase(),
     pinSalt: config.pinSalt.trim().toLowerCase(),
     iterations: Math.max(10_000, Math.min(300_000, Math.trunc(config.iterations))),
+    updatedAt: timestampValue,
+  };
+}
+
+export function buildIntroAudioCloudPayload(
+  audio: { musicDataUrl?: string; voiceDataUrl?: string },
+  timestampValue: unknown
+): Record<string, unknown> {
+  return {
+    musicDataUrl: sanitizeAudioDataUrl(audio.musicDataUrl),
+    voiceDataUrl: sanitizeAudioDataUrl(audio.voiceDataUrl),
     updatedAt: timestampValue,
   };
 }

@@ -170,6 +170,13 @@ service cloud.firestore {
           'termsEn',
           'logoImage',
           'watermarkImage',
+          'introEnabled',
+          'introMusicEnabled',
+          'introVoiceEnabled',
+          'introMusicVolume',
+          'introVoiceVolume',
+          'introDurationSec',
+          'introVoiceDelaySec',
           'updatedAt'
         ]) &&
         isBoundedString(data.companyNameAr, 1, 200) &&
@@ -191,6 +198,13 @@ service cloud.firestore {
         isBoundedString(data.termsEn, 0, 3000) &&
         (!('logoImage' in data) || isBoundedString(data.logoImage, 0, 160000)) &&
         (!('watermarkImage' in data) || isBoundedString(data.watermarkImage, 0, 220000)) &&
+        (!('introEnabled' in data) || data.introEnabled is bool) &&
+        (!('introMusicEnabled' in data) || data.introMusicEnabled is bool) &&
+        (!('introVoiceEnabled' in data) || data.introVoiceEnabled is bool) &&
+        (!('introMusicVolume' in data) || ((data.introMusicVolume is int || data.introMusicVolume is float) && data.introMusicVolume >= 0 && data.introMusicVolume <= 1)) &&
+        (!('introVoiceVolume' in data) || ((data.introVoiceVolume is int || data.introVoiceVolume is float) && data.introVoiceVolume >= 0 && data.introVoiceVolume <= 1)) &&
+        (!('introDurationSec' in data) || ((data.introDurationSec is int || data.introDurationSec is float) && data.introDurationSec >= 2 && data.introDurationSec <= 10)) &&
+        (!('introVoiceDelaySec' in data) || ((data.introVoiceDelaySec is int || data.introVoiceDelaySec is float) && data.introVoiceDelaySec >= 0 && data.introVoiceDelaySec <= 8)) &&
         data.updatedAt is timestamp;
     }
 
@@ -337,6 +351,15 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidIntroAudio(data) {
+      return data is map &&
+        data.keys().hasAll(['musicDataUrl', 'voiceDataUrl', 'updatedAt']) &&
+        data.keys().hasOnly(['musicDataUrl', 'voiceDataUrl', 'updatedAt']) &&
+        isBoundedString(data.musicDataUrl, 0, 440000) &&
+        isBoundedString(data.voiceDataUrl, 0, 440000) &&
+        data.updatedAt is timestamp;
+    }
+
     // ---------- /rfq_quotes/{quoteId} ----------
     // Public visitors may submit new pending RFQs (write-only PII isolation).
     // Verified admins can read, list, price, update, and delete quotes.
@@ -384,9 +407,9 @@ service cloud.firestore {
     }
 
     // ---------- /site_settings/{docId} ----------
-    // Public get ONLY on company info and hashed admin PIN verifier; admin write only.
+    // Public get ONLY on company info, hashed admin PIN verifier, and custom intro audio; admin write only.
     match /site_settings/{docId} {
-      allow get: if isValidId(docId) && (docId == 'company' || docId == 'admin_pin');
+      allow get: if isValidId(docId) && (docId == 'company' || docId == 'admin_pin' || docId == 'intro_audio');
       allow list: if false;
 
       allow create: if isValidId(docId) &&
@@ -394,7 +417,8 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         (
           (docId == 'company' && isValidSiteSettings(incoming())) ||
-          (docId == 'admin_pin' && isValidAdminPinHash(incoming()))
+          (docId == 'admin_pin' && isValidAdminPinHash(incoming())) ||
+          (docId == 'intro_audio' && isValidIntroAudio(incoming()))
         );
 
       allow update: if isValidId(docId) &&
@@ -424,6 +448,13 @@ service cloud.firestore {
               'termsEn',
               'logoImage',
               'watermarkImage',
+              'introEnabled',
+              'introMusicEnabled',
+              'introVoiceEnabled',
+              'introMusicVolume',
+              'introVoiceVolume',
+              'introDurationSec',
+              'introVoiceDelaySec',
               'updatedAt'
             ])
           ) ||
@@ -434,6 +465,15 @@ service cloud.firestore {
               'pinHash',
               'pinSalt',
               'iterations',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            docId == 'intro_audio' &&
+            isValidIntroAudio(incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'musicDataUrl',
+              'voiceDataUrl',
               'updatedAt'
             ])
           )

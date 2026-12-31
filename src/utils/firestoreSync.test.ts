@@ -7,8 +7,10 @@ import {
   buildCatalogCategoryCloudPayload,
   buildCatalogItemCloudPayload,
   buildClientQuoteCloudPayload,
+  buildIntroAudioCloudPayload,
   buildPublicSettingsCloudPayload,
   isVerifiedOwnerEmail,
+  MAX_INTRO_AUDIO_CHARS,
   MAX_LOGO_IMAGE_CHARS,
   sanitizeLineItemForCloud,
 } from './firestorePayloads.ts';
@@ -219,4 +221,46 @@ test('createAdminPinConfig hashes PIN with PBKDF2-SHA256 and rejects default/wro
   assert.equal(await verifyPinAgainstConfig('Marasi#2027', config), true);
   assert.equal(await verifyPinAgainstConfig('12345', config), false);
   assert.equal(await verifyPinAgainstConfig('wrong', config), false);
+});
+
+test('intro settings clamp duration to 2..10s, volumes to 0..1, and sanitize custom audio URLs', () => {
+  const payload = buildPublicSettingsCloudPayload(
+    {
+      ...SAMPLE_SETTINGS,
+      introEnabled: true,
+      introMusicEnabled: false,
+      introVoiceEnabled: true,
+      introMusicVolume: 5,
+      introVoiceVolume: -1,
+      introDurationSec: 25,
+      introVoiceDelaySec: 12,
+    },
+    'SERVER_TS'
+  );
+  assert.equal(payload.introEnabled, true);
+  assert.equal(payload.introMusicEnabled, false);
+  assert.equal(payload.introVoiceEnabled, true);
+  assert.equal(payload.introMusicVolume, 1);
+  assert.equal(payload.introVoiceVolume, 0);
+  assert.equal(payload.introDurationSec, 10);
+  assert.equal(payload.introVoiceDelaySec, 8);
+
+  const audioPayload = buildIntroAudioCloudPayload(
+    {
+      musicDataUrl: 'data:audio/mpeg;base64,SUQz',
+      voiceDataUrl: 'https://evil.example/a.mp3',
+    },
+    'SERVER_TS'
+  );
+  assert.equal(audioPayload.musicDataUrl, 'data:audio/mpeg;base64,SUQz');
+  assert.equal(audioPayload.voiceDataUrl, '');
+
+  const oversized = buildIntroAudioCloudPayload(
+    {
+      musicDataUrl: 'data:audio/mpeg;base64,' + 'A'.repeat(MAX_INTRO_AUDIO_CHARS),
+      voiceDataUrl: '',
+    },
+    'SERVER_TS'
+  );
+  assert.equal(oversized.musicDataUrl, '');
 });

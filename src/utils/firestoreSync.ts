@@ -20,6 +20,7 @@ import {
   AnnouncementItem,
   CatalogItem,
   CompanySettings,
+  IntroAudioConfig,
   MainCategory,
   RfqLineItem,
   RfqQuoteRecord,
@@ -31,12 +32,15 @@ import {
   buildCatalogCategoryCloudPayload,
   buildCatalogItemCloudPayload,
   buildClientQuoteCloudPayload,
+  buildIntroAudioCloudPayload,
   buildPublicSettingsCloudPayload,
   clampCloudId,
+  clampNumber,
   isVerifiedOwnerEmail,
   MAX_CATALOG_IMAGE_CHARS,
   MAX_LOGO_IMAGE_CHARS,
   MAX_WATERMARK_IMAGE_CHARS,
+  sanitizeAudioDataUrl,
 } from './firestorePayloads';
 import { compressDataUrlForCloud } from './imageUpload';
 import { AdminPinConfig, isValidPinConfig } from './pinCrypto';
@@ -47,6 +51,7 @@ export const QUOTES_COLLECTION = 'rfq_quotes';
 export const SETTINGS_COLLECTION = 'site_settings';
 export const SETTINGS_DOC_ID = 'company';
 export const ADMIN_PIN_DOC_ID = 'admin_pin';
+export const INTRO_AUDIO_DOC_ID = 'intro_audio';
 export const CATEGORIES_COLLECTION = 'catalog_categories';
 export const ITEMS_COLLECTION = 'catalog_items';
 export const ANNOUNCEMENTS_COLLECTION = 'announcements';
@@ -276,6 +281,25 @@ export async function loadPublicSiteSettings(): Promise<Partial<CompanySettings>
     if (Array.isArray(raw.whatsappNumbers)) {
       patch.whatsappNumbers = raw.whatsappNumbers.filter((v): v is string => typeof v === 'string');
     }
+    if (typeof raw.introEnabled === 'boolean') patch.introEnabled = raw.introEnabled;
+    if (typeof raw.introMusicEnabled === 'boolean') {
+      patch.introMusicEnabled = raw.introMusicEnabled;
+    }
+    if (typeof raw.introVoiceEnabled === 'boolean') {
+      patch.introVoiceEnabled = raw.introVoiceEnabled;
+    }
+    if (typeof raw.introMusicVolume === 'number') {
+      patch.introMusicVolume = clampNumber(raw.introMusicVolume, 0, 1, 0.85);
+    }
+    if (typeof raw.introVoiceVolume === 'number') {
+      patch.introVoiceVolume = clampNumber(raw.introVoiceVolume, 0, 1, 1);
+    }
+    if (typeof raw.introDurationSec === 'number') {
+      patch.introDurationSec = clampNumber(raw.introDurationSec, 2, 10, 5.5);
+    }
+    if (typeof raw.introVoiceDelaySec === 'number') {
+      patch.introVoiceDelaySec = clampNumber(raw.introVoiceDelaySec, 0, 8, 1.5);
+    }
     return patch;
   } catch (error) {
     console.warn('Could not load published site settings:', path, error);
@@ -446,6 +470,34 @@ export async function publishAdminPinConfig(config: AdminPinConfig): Promise<voi
     await setDoc(
       doc(db, SETTINGS_COLLECTION, ADMIN_PIN_DOC_ID),
       buildAdminPinCloudPayload(config, serverTimestamp())
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function loadIntroAudioConfig(): Promise<IntroAudioConfig | null> {
+  const path = `${SETTINGS_COLLECTION}/${INTRO_AUDIO_DOC_ID}`;
+  try {
+    const snap = await getDoc(doc(db, SETTINGS_COLLECTION, INTRO_AUDIO_DOC_ID));
+    if (!snap.exists()) return null;
+    const raw = snap.data() as Record<string, unknown>;
+    return {
+      musicDataUrl: sanitizeAudioDataUrl(raw.musicDataUrl),
+      voiceDataUrl: sanitizeAudioDataUrl(raw.voiceDataUrl),
+    };
+  } catch (error) {
+    console.warn('Could not load custom intro audio:', path, error);
+    return null;
+  }
+}
+
+export async function publishIntroAudioConfig(config: IntroAudioConfig): Promise<void> {
+  const path = `${SETTINGS_COLLECTION}/${INTRO_AUDIO_DOC_ID}`;
+  try {
+    await setDoc(
+      doc(db, SETTINGS_COLLECTION, INTRO_AUDIO_DOC_ID),
+      buildIntroAudioCloudPayload(config, serverTimestamp())
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);

@@ -172,6 +172,34 @@
           "maxLength": 220000,
           "description": "Relative path, https URL, or compressed JPEG data URI for watermark background."
         },
+        "introEnabled": {
+          "type": "boolean",
+          "description": "Whether the animated launch intro splash plays on app start."
+        },
+        "introMusicEnabled": {
+          "type": "boolean",
+          "description": "Whether the startup chime music track plays during launch intro."
+        },
+        "introVoiceEnabled": {
+          "type": "boolean",
+          "description": "Whether the female voiceover track plays during launch intro."
+        },
+        "introMusicVolume": {
+          "type": "number",
+          "description": "Startup music volume from 0 to 1."
+        },
+        "introVoiceVolume": {
+          "type": "number",
+          "description": "Voiceover volume from 0 to 1."
+        },
+        "introDurationSec": {
+          "type": "number",
+          "description": "Total launch intro duration in seconds (2 to 10)."
+        },
+        "introVoiceDelaySec": {
+          "type": "number",
+          "description": "Delay before voiceover starts in seconds (0 to 8)."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"
@@ -299,6 +327,28 @@
       },
       "required": ["pinHash", "pinSalt", "iterations", "updatedAt"]
     },
+    "IntroAudio": {
+      "title": "Custom Intro Audio Clips",
+      "description": "Optional cloud-synced custom audio data URLs for launch intro music and voiceover (empty string uses bundled default).",
+      "type": "object",
+      "properties": {
+        "musicDataUrl": {
+          "type": "string",
+          "maxLength": 440000,
+          "description": "Optional base64 audio data URL for custom startup music (empty string uses default ./marasi-music.mp3)."
+        },
+        "voiceDataUrl": {
+          "type": "string",
+          "maxLength": 440000,
+          "description": "Optional base64 audio data URL for custom voiceover (empty string uses default ./marasi-voice.mp3)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["musicDataUrl", "voiceDataUrl", "updatedAt"]
+    },
     "AdminUser": {
       "title": "Admin Allowlist Record",
       "description": "Trusted marker document granting admin access to a Firebase Auth UID.",
@@ -323,7 +373,7 @@
     },
     "/site_settings/{docId}": {
       "schema": { "$ref": "#/entities/SiteSettings" },
-      "description": "Public company config at /site_settings/company and salted PBKDF2 admin PIN hash at /site_settings/admin_pin (public get, admin write)."
+      "description": "Public company config at /site_settings/company, hashed admin PIN verifier at /site_settings/admin_pin, and optional custom intro audio at /site_settings/intro_audio (public get, admin write)."
     },
     "/catalog_categories/{categoryId}": {
       "schema": { "$ref": "#/entities/CatalogCategory" },
