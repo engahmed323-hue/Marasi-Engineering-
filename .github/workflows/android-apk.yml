@@ -38,8 +38,22 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Convert and apply Marasi launcher icon as real PNG
+      - name: Convert and apply Marasi launcher icon & app name
         run: |
+          if [ -f "android/app/src/main/res/values/strings.xml" ]; then
+            sed -i 's|<string name="app_name">.*</string>|<string name="app_name">مراسي للخدمات الهندسية</string>|g' android/app/src/main/res/values/strings.xml
+            sed -i 's|<string name="title_activity_main">.*</string>|<string name="title_activity_main">مراسي للخدمات الهندسية</string>|g' android/app/src/main/res/values/strings.xml
+          fi
+
+          if [ -f "android/app/src/main/res/values/ic_launcher_background.xml" ]; then
+            cat > android/app/src/main/res/values/ic_launcher_background.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#FFFFFF</color>
+          </resources>
+          EOF
+          fi
+
           ICON_SRC=""
           if [ -f "icon.png" ]; then ICON_SRC="icon.png"
           elif [ -f "public/icon.png" ]; then ICON_SRC="public/icon.png"
@@ -61,9 +75,11 @@ jobs:
               SIZE="$2"
               FG_SIZE="$3"
               if [ -d "$DIR" ]; then
-                "$IMG_CMD" "$ICON_SRC" -resize "${SIZE}x${SIZE}^" -gravity center -extent "${SIZE}x${SIZE}" "PNG32:$DIR/ic_launcher.png"
-                "$IMG_CMD" "$ICON_SRC" -resize "${SIZE}x${SIZE}^" -gravity center -extent "${SIZE}x${SIZE}" "PNG32:$DIR/ic_launcher_round.png"
-                "$IMG_CMD" "$ICON_SRC" -resize "${FG_SIZE}x${FG_SIZE}" -gravity center -background none -extent "${FG_SIZE}x${FG_SIZE}" "PNG32:$DIR/ic_launcher_foreground.png"
+                LEGACY_INNER=$SIZE
+                FG_INNER=$(( FG_SIZE * 76 / 100 ))
+                "$IMG_CMD" "$ICON_SRC" -resize "${LEGACY_INNER}x${LEGACY_INNER}" -background white -gravity center -extent "${SIZE}x${SIZE}" "PNG32:$DIR/ic_launcher.png"
+                "$IMG_CMD" "$ICON_SRC" -resize "${LEGACY_INNER}x${LEGACY_INNER}" -background white -gravity center -extent "${SIZE}x${SIZE}" "PNG32:$DIR/ic_launcher_round.png"
+                "$IMG_CMD" "$ICON_SRC" -resize "${FG_INNER}x${FG_INNER}" -background white -gravity center -extent "${FG_SIZE}x${FG_SIZE}" "PNG32:$DIR/ic_launcher_foreground.png"
               fi
             }
 

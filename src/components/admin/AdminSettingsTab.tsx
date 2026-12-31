@@ -14,7 +14,7 @@ interface AdminSettingsTabProps {
   isPublishingSettings: boolean;
   onPublishSettings: () => Promise<void>;
   onUpdateSettings: (patch: Partial<CompanySettings>) => void;
-  onChangePassword: (newPin: string) => void;
+  onChangePassword: (newPin: string) => Promise<void>;
   onExportBackup: () => void;
   onImportBackup: (file: File) => void;
   onResetDefaults: () => void;
@@ -38,6 +38,7 @@ export function AdminSettingsTab({
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [pinMsg, setPinMsg] = useState('');
+  const [isSavingPin, setIsSavingPin] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
 
   const mobileList = Array.isArray(settings.mobileNumbers)
@@ -82,13 +83,13 @@ export function AdminSettingsTab({
     }
   };
 
-  const handleSavePin = (e: React.FormEvent) => {
+  const handleSavePin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPin.trim().length < 4) {
       setPinMsg(
         isEn
-          ? 'Password must be at least 4 characters.'
-          : 'يجب أن تتكون كلمة السر من 4 أرقام أو أحرف على الأقل.'
+          ? 'Password must be at least 4 characters (6+ recommended).'
+          : 'يجب أن تتكون كلمة السر من 4 أرقام أو أحرف على الأقل (ويُفضَّل 6 أو أكثر).'
       );
       return;
     }
@@ -96,11 +97,15 @@ export function AdminSettingsTab({
       setPinMsg(isEn ? 'Passwords do not match.' : 'كلمتا السر غير متطابقتين.');
       return;
     }
-    onChangePassword(newPin.trim());
-    setNewPin('');
-    setConfirmPin('');
     setPinMsg('');
-    onNotify(isEn ? 'Admin password updated.' : 'تم تحديث كلمة سر الإدارة بنجاح.');
+    setIsSavingPin(true);
+    try {
+      await onChangePassword(newPin.trim());
+      setNewPin('');
+      setConfirmPin('');
+    } finally {
+      setIsSavingPin(false);
+    }
   };
 
   return (
@@ -460,12 +465,21 @@ export function AdminSettingsTab({
 
       {/* Password Change */}
       <form
-        onSubmit={handleSavePin}
+        onSubmit={(e) => void handleSavePin(e)}
         className="bg-white border border-[#E2E2DC] rounded-sm p-5 space-y-3"
       >
         <h3 className="text-sm font-bold text-[#141413] pb-2 border-b border-[#E2E2DC]">
           {isEn ? 'Change Admin Password' : 'تغيير كلمة سر لوحة الإدارة'}
         </h3>
+        <p className="text-[11px] text-[#5F5F59] leading-relaxed">
+          {isCloudAdmin
+            ? isEn
+              ? 'Stored securely as an encrypted hash and automatically synced to all mobile apps and browsers.'
+              : 'تُحفظ مشفرةً وتتحدث تلقائياً على تطبيقات الموبايل وجميع المتصفحات فور الحفظ (يُفضَّل 6 خانات أو أكثر).'
+            : isEn
+              ? 'Connect Google above so password changes automatically sync to all mobile apps.'
+              : 'اربط حساب جوجل بالأعلى حتى تتحدث كلمة السر تلقائياً على تطبيقات الموبايل لدى العملاء.'}
+        </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input
             type="password"
@@ -485,9 +499,16 @@ export function AdminSettingsTab({
         {pinMsg && <p className="text-[#991B1B]">{pinMsg}</p>}
         <button
           type="submit"
-          className="px-4 py-2 bg-[#141413] text-white font-medium rounded-sm hover:bg-[#2F4838] cursor-pointer"
+          disabled={isSavingPin}
+          className="px-4 py-2 bg-[#141413] text-white font-medium rounded-sm hover:bg-[#2F4838] disabled:opacity-60 cursor-pointer"
         >
-          {isEn ? 'Update Password' : 'تحديث كلمة السر'}
+          {isSavingPin
+            ? isEn
+              ? 'Saving & Syncing...'
+              : 'جارٍ التشفير والمزامنة...'
+            : isEn
+              ? 'Update & Sync Password'
+              : 'تحديث ومزامنة كلمة السر'}
         </button>
       </form>
 

@@ -15,9 +15,19 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { CatalogItem, CompanySettings, MainCategory, RfqLineItem, RfqQuoteRecord } from '../types/store';
 import {
+  AnnouncementCategory,
+  AnnouncementItem,
+  CatalogItem,
+  CompanySettings,
+  MainCategory,
+  RfqLineItem,
+  RfqQuoteRecord,
+} from '../types/store';
+import {
+  buildAdminPinCloudPayload,
   buildAdminQuoteCloudUpdatePayload,
+  buildAnnouncementCloudPayload,
   buildCatalogCategoryCloudPayload,
   buildCatalogItemCloudPayload,
   buildClientQuoteCloudPayload,
@@ -29,14 +39,17 @@ import {
   MAX_WATERMARK_IMAGE_CHARS,
 } from './firestorePayloads';
 import { compressDataUrlForCloud } from './imageUpload';
+import { AdminPinConfig, isValidPinConfig } from './pinCrypto';
 
 export { isVerifiedOwnerEmail };
 
 export const QUOTES_COLLECTION = 'rfq_quotes';
 export const SETTINGS_COLLECTION = 'site_settings';
 export const SETTINGS_DOC_ID = 'company';
+export const ADMIN_PIN_DOC_ID = 'admin_pin';
 export const CATEGORIES_COLLECTION = 'catalog_categories';
 export const ITEMS_COLLECTION = 'catalog_items';
+export const ANNOUNCEMENTS_COLLECTION = 'announcements';
 
 export async function checkIsCloudAdmin(
   uid: string,
@@ -406,5 +419,97 @@ export async function publishPublicCatalog(
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `${CATEGORIES_COLLECTION}/${ITEMS_COLLECTION}`);
+  }
+}
+
+export async function loadAdminPinConfig(): Promise<AdminPinConfig | null> {
+  const path = `${SETTINGS_COLLECTION}/${ADMIN_PIN_DOC_ID}`;
+  try {
+    const snap = await getDoc(doc(db, SETTINGS_COLLECTION, ADMIN_PIN_DOC_ID));
+    if (!snap.exists()) return null;
+    const raw = snap.data() as Record<string, unknown>;
+    const candidate = {
+      pinHash: raw.pinHash,
+      pinSalt: raw.pinSalt,
+      iterations: raw.iterations,
+    };
+    return isValidPinConfig(candidate) ? candidate : null;
+  } catch (error) {
+    console.warn('Could not load admin PIN verifier:', path, error);
+    return null;
+  }
+}
+
+export async function publishAdminPinConfig(config: AdminPinConfig): Promise<void> {
+  const path = `${SETTINGS_COLLECTION}/${ADMIN_PIN_DOC_ID}`;
+  try {
+    await setDoc(
+      doc(db, SETTINGS_COLLECTION, ADMIN_PIN_DOC_ID),
+      buildAdminPinCloudPayload(config, serverTimestamp())
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function loadPublicAnnouncements(): Promise<AnnouncementItem[] | null> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, ANNOUNCEMENTS_COLLECTION), orderBy('sortOrder', 'asc'), limit(60))
+    );
+    if (snap.empty) return [];
+    return snap.docs.map((d) => {
+      const raw = d.data() as Record<string, unknown>;
+      const category: AnnouncementCategory =
+        raw.category === 'offer' || raw.category === 'greeting' || raw.category === 'new_item'
+          ? raw.category
+          : 'news';
+      return {
+        id: typeof raw.id === 'string' ? raw.id : d.id,
+        titleAr: typeof raw.titleAr === 'string' ? raw.titleAr : '',
+        titleEn: typeof raw.titleEn === 'string' ? raw.titleEn : '',
+        bodyAr: typeof raw.bodyAr === 'string' ? raw.bodyAr : '',
+        bodyEn: typeof raw.bodyEn === 'string' ? raw.bodyEn : '',
+        category,
+        publishedAt: typeof raw.publishedAt === 'string' ? raw.publishedAt : '',
+        active: typeof raw.active === 'boolean' ? raw.active : true,
+        sortOrder: typeof raw.sortOrder === 'number' ? raw.sortOrder : 1,
+      };
+    });
+  } catch (error) {
+    console.warn('Could not load published announcements:', error);
+    return null;
+  }
+}
+
+export async function publishPublicAnnouncements(
+  announcements: AnnouncementItem[]
+): Promise<void> {
+  try {
+    const existingSnap = await getDocs(
+      query(collection(db, ANNOUNCEMENTS_COLLECTION), limit(100))
+    );
+    const nextIds = new Set(announcements.map((a) => clampCloudId(a.id, 'news')));
+    const ts = serverTimestamp();
+    const batch = writeBatch(db);
+
+    for (let i = 0; i < announcements.length; i++) {
+      const item = announcements[i];
+      const safeId = clampCloudId(item.id, 'news');
+      batch.set(
+        doc(db, ANNOUNCEMENTS_COLLECTION, safeId),
+        buildAnnouncementCloudPayload(item, i + 1, ts)
+      );
+    }
+
+    for (const d of existingSnap.docs) {
+      if (!nextIds.has(d.id)) {
+        batch.delete(doc(db, ANNOUNCEMENTS_COLLECTION, d.id));
+      }
+    }
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, ANNOUNCEMENTS_COLLECTION);
   }
 }

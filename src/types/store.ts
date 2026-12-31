@@ -87,6 +87,20 @@ export interface RfqQuoteRecord {
   lang: Language;
 }
 
+export type AnnouncementCategory = 'news' | 'offer' | 'greeting' | 'new_item';
+
+export interface AnnouncementItem {
+  id: string;
+  titleAr: string;
+  titleEn: string;
+  bodyAr: string;
+  bodyEn: string;
+  category: AnnouncementCategory;
+  publishedAt: string;
+  active: boolean;
+  sortOrder: number;
+}
+
 export interface AppBackupPayload {
   version: number;
   exportedAt: string;
@@ -94,4 +108,5 @@ export interface AppBackupPayload {
   mainCategories: MainCategory[];
   items: CatalogItem[];
   quotes: RfqQuoteRecord[];
+  announcements?: AnnouncementItem[];
 }

@@ -1,4 +1,4 @@
-import { CatalogItem, CompanySettings, MainCategory } from '../types/store';
+import { AnnouncementItem, CatalogItem, CompanySettings, MainCategory } from '../types/store';
 import { MARASI_ASSETS, TECHNICAL_SCHEMATICS } from './assets';
 
 export const DEFAULT_SETTINGS: CompanySettings = {
@@ -306,8 +306,8 @@ export const HERO_HIGHLIGHTS_AR = [
     detail: 'زيوت وشحوم ومزيلات صدأ ومواد تجليخ وقطع غيار.',
   },
   {
-    title: 'عروض أسعار رسمية A4',
-    detail: 'جدول منظم من 5 أعمدة جاهز للتحميل والطباعة الفورية.',
+    title: 'عروض أسعار رسمية',
+    detail: 'توثيق فني ومالي واضح ومعتمد جاهز للتحميل والطباعة.',
   },
   {
     title: 'مرونة كاملة للبنود المخصصة',
@@ -325,8 +325,8 @@ export const HERO_HIGHLIGHTS_EN = [
     detail: 'Oils, greases, rust removers, abrasives, and spare parts.',
   },
   {
-    title: 'Official A4 Quotations',
-    detail: 'Structured 5-column table ready for PDF download and print.',
+    title: 'Official Quotations',
+    detail: 'Clear, formal documentation ready for instant PDF download and print.',
   },
   {
     title: 'Custom RFQ Line Items',
@@ -373,5 +373,34 @@ export const METHOD_PILLARS_EN = [
     title: 'Consistent Execution & Delivery',
     description:
       'Industrial supplies and mechanical maintenance delivered reliably with strict adherence to safety standards.',
+  },
+];
+
+export const DEFAULT_ANNOUNCEMENTS: AnnouncementItem[] = [
+  {
+    id: 'welcome-marasi',
+    titleAr: 'أهلاً بكم في منصة مراسي للخدمات الهندسية والتوريدات — اطلب عرض سعرك الرسمي الآن بسهولة',
+    titleEn: 'Welcome to Marasi Engineering Services & Supplies — Request your official A4 quotation easily',
+    bodyAr:
+      'يمكنكم الآن استعراض جميع أقسام الصيانة الميكانيكية والتوريدات الصناعية أو إضافة أي بند مخصص، وإرسال طلب عرض السعر مباشرة إلى إدارة مراسي.',
+    bodyEn:
+      'Browse all mechanical maintenance services and industrial supplies or add custom items and send your RFQ directly to Marasi management.',
+    category: 'news',
+    publishedAt: '2026-12-30',
+    active: true,
+    sortOrder: 1,
+  },
+  {
+    id: 'offer-valves-pumps',
+    titleAr: 'تجهيزات وعروض خاصة لعقود صيانة البلوف والطلمبات والمبادلات الحرارية للمصانع والمنشآت',
+    titleEn: 'Special quotations available for factory valve, pump, and heat exchanger maintenance contracts',
+    bodyAr:
+      'تواصل معنا أو أضف بنود الصيانة المطلوبة إلى قائمة الطلب للحصول على عرض فني ومالي رسمي بأفضل جودة ومدة تنفيذ.',
+    bodyEn:
+      'Contact us or add your required maintenance services to your RFQ list to receive a formal technical and commercial quotation.',
+    category: 'offer',
+    publishedAt: '2026-12-30',
+    active: true,
+    sortOrder: 2,
   },
 ];

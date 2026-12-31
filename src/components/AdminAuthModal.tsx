@@ -6,7 +6,7 @@ interface AdminAuthModalProps {
   lang: Language;
   isOpen: boolean;
   onClose: () => void;
-  onVerifyPin: (pin: string) => boolean;
+  onVerifyPin: (pin: string) => Promise<boolean>;
   onGoogleSignIn: () => Promise<{ ok: boolean; error?: string }>;
 }
 
@@ -21,12 +21,14 @@ export function AdminAuthModal({
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [isPinLoading, setIsPinLoading] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setPin('');
       setError('');
       setIsGoogleLoading(false);
+      setIsPinLoading(false);
     }
   }, [isOpen]);
 
@@ -47,17 +49,30 @@ export function AdminAuthModal({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!onVerifyPin(pin)) {
+    if (!pin.trim()) {
       setError(
-        isEn
-          ? 'Incorrect password. Please try again.'
-          : 'كلمة المرور غير صحيحة. يرجى المحاولة مرة أخرى.'
+        isEn ? 'Please enter the admin password.' : 'يرجى إدخال كلمة مرور الإدارة.'
       );
       return;
     }
-    onClose();
+    setError('');
+    setIsPinLoading(true);
+    try {
+      const ok = await onVerifyPin(pin);
+      if (!ok) {
+        setError(
+          isEn
+            ? 'Incorrect password. Please try again.'
+            : 'كلمة المرور غير صحيحة. يرجى المحاولة مرة أخرى.'
+        );
+        return;
+      }
+      onClose();
+    } finally {
+      setIsPinLoading(false);
+    }
   };
 
   return (
@@ -98,14 +113,14 @@ export function AdminAuthModal({
         </h2>
         <p className="text-xs text-[#5F5F59] leading-relaxed mb-5">
           {isEn
-            ? 'Sign in with the owner Google account to receive all customer RFQ requests live from web and Android, or unlock locally with the admin PIN.'
-            : 'سجّل الدخول بحساب جوجل الخاص بمالك الشركة لاستقبال جميع طلبات عروض الأسعار من العملاء مباشرة داخل التطبيق، أو ادخل محلياً بكلمة السر.'}
+            ? 'Authorized owner access only. Sign in with the owner Google account for live cloud sync, or enter your admin password.'
+            : 'هذا القسم مخصص لإدارة الشركة فقط. سجّل الدخول بحساب جوجل للمالك للمزامنة السحابية، أو أدخل كلمة مرور الإدارة.'}
         </p>
 
         <button
           type="button"
           onClick={handleGoogleLogin}
-          disabled={isGoogleLoading}
+          disabled={isGoogleLoading || isPinLoading}
           className="w-full h-11 bg-[#2F4838] text-white text-sm font-medium rounded-sm hover:bg-[#24382B] disabled:opacity-60 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
         >
           <Cloud className="w-4 h-4 shrink-0" strokeWidth={1.75} />
@@ -122,24 +137,25 @@ export function AdminAuthModal({
 
         <div className="my-5 flex items-center gap-3 text-[11px] text-[#8E8D87]">
           <span className="flex-1 h-px bg-[#E2E2DC]" />
-          <span>{isEn ? 'Or local unlock' : 'أو الدخول المحلي'}</span>
+          <span>{isEn ? 'Or admin password' : 'أو كلمة مرور الإدارة'}</span>
           <span className="flex-1 h-px bg-[#E2E2DC]" />
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           <div>
             <label htmlFor="admin-pin-input" className="block text-xs font-semibold text-[#141413] mb-1.5">
-              {isEn ? 'Local PIN (default: 12345)' : 'كلمة السر المحلية (الافتراضية: 12345)'}
+              {isEn ? 'Admin Password' : 'كلمة مرور الإدارة'}
             </label>
             <input
               id="admin-pin-input"
               type="password"
+              autoComplete="current-password"
               value={pin}
               onChange={(e) => {
                 setPin(e.target.value);
                 if (error) setError('');
               }}
-              placeholder="•••••"
+              placeholder="••••••••"
               className="w-full h-10 px-3 bg-white border border-[#E2E2DC] rounded-sm text-sm focus:border-[#2F4838]"
             />
           </div>
@@ -152,9 +168,16 @@ export function AdminAuthModal({
 
           <button
             type="submit"
-            className="w-full h-11 bg-[#141413] text-white text-sm font-medium rounded-sm hover:bg-[#2F4838] transition-colors cursor-pointer"
+            disabled={isPinLoading || isGoogleLoading}
+            className="w-full h-11 bg-[#141413] text-white text-sm font-medium rounded-sm hover:bg-[#2F4838] disabled:opacity-60 transition-colors cursor-pointer"
           >
-            {isEn ? 'Unlock Local Admin' : 'دخول محلي للوحة الإدارة'}
+            {isPinLoading
+              ? isEn
+                ? 'Verifying...'
+                : 'جارٍ التحقق...'
+              : isEn
+                ? 'Unlock Admin Panel'
+                : 'دخول لوحة الإدارة'}
           </button>
         </form>
       </div>

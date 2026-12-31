@@ -7,6 +7,7 @@ import {
   Home,
   Layers,
   Lock,
+  Megaphone,
   Menu,
   PlusCircle,
   X,
@@ -14,7 +15,7 @@ import {
 import { CompanySettings, Language, MainCategory } from '../types/store';
 import { BrandLogo } from './BrandLogo';
 
-export type ActivePage = 'home' | 'about' | 'catalog';
+export type ActivePage = 'home' | 'about' | 'catalog' | 'announcements';
 
 interface SidebarNavProps {
   lang: Language;
@@ -22,12 +23,14 @@ interface SidebarNavProps {
   mainCategories: MainCategory[];
   activePage: ActivePage;
   activeMainCategoryId: string | 'all' | null;
+  activeAnnouncementsCount: number;
   rfqCount: number;
   isAdmin: boolean;
   isMobileOpen: boolean;
   onSetMobileOpen: (open: boolean) => void;
   onNavigateHome: () => void;
   onNavigateAbout: () => void;
+  onNavigateAnnouncements: () => void;
   onNavigateCategory: (categoryId: string | 'all') => void;
   onOpenCustomItem: () => void;
   onOpenRfq: () => void;
@@ -41,12 +44,14 @@ export function SidebarNav({
   mainCategories,
   activePage,
   activeMainCategoryId,
+  activeAnnouncementsCount,
   rfqCount,
   isAdmin,
   isMobileOpen,
   onSetMobileOpen,
   onNavigateHome,
   onNavigateAbout,
+  onNavigateAnnouncements,
   onNavigateCategory,
   onOpenCustomItem,
   onOpenRfq,
@@ -126,6 +131,39 @@ export function SidebarNav({
         >
           <Building2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
           <span className="truncate">{isEn ? 'About Us' : 'من نحن'}</span>
+        </button>
+
+        {/* News & Events */}
+        <button
+          type="button"
+          onClick={() => handleAction(onNavigateAnnouncements)}
+          aria-current={activePage === 'announcements' ? 'page' : undefined}
+          className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-sm text-sm font-medium transition-colors cursor-pointer text-start ${
+            activePage === 'announcements'
+              ? 'bg-[#141413] text-white'
+              : 'text-[#141413] hover:bg-[#F2F2EE]'
+          }`}
+        >
+          <span className="flex items-center gap-3 min-w-0">
+            <Megaphone
+              className={`w-4 h-4 shrink-0 ${
+                activePage === 'announcements' ? 'text-[#C5D5CA]' : 'text-[#2F4838]'
+              }`}
+              strokeWidth={1.75}
+            />
+            <span className="truncate">{isEn ? 'News & Events' : 'الأحداث والأخبار'}</span>
+          </span>
+          {activeAnnouncementsCount > 0 && (
+            <span
+              className={`text-[11px] tabular-nums px-1.5 py-0.5 rounded-sm shrink-0 ${
+                activePage === 'announcements'
+                  ? 'bg-white/15 text-white'
+                  : 'bg-[#2F4838]/12 text-[#2F4838]'
+              }`}
+            >
+              {activeAnnouncementsCount}
+            </span>
+          )}
         </button>
 
         {/* Expandable Main Departments Tree */}

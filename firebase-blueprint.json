@@ -258,6 +258,47 @@
         "updatedAt"
       ]
     },
+    "Announcement": {
+      "title": "Public News & Event Announcement",
+      "description": "Company news, offers, greetings, and new item announcements displayed in the ticker and events page.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "titleAr": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "titleEn": { "type": "string", "maxLength": 200 },
+        "bodyAr": { "type": "string", "maxLength": 2000 },
+        "bodyEn": { "type": "string", "maxLength": 2000 },
+        "category": { "type": "string", "enum": ["news", "offer", "greeting", "new_item"] },
+        "publishedAt": { "type": "string", "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "titleAr",
+        "titleEn",
+        "bodyAr",
+        "bodyEn",
+        "category",
+        "publishedAt",
+        "active",
+        "sortOrder",
+        "updatedAt"
+      ]
+    },
+    "AdminPinHash": {
+      "title": "Hashed Local Admin PIN Config",
+      "description": "Salted PBKDF2-SHA256 hash used by offline/APK local unlock without exposing plaintext password.",
+      "type": "object",
+      "properties": {
+        "pinHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "pinSalt": { "type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[a-f0-9]{32}$" },
+        "iterations": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pinHash", "pinSalt", "iterations", "updatedAt"]
+    },
     "AdminUser": {
       "title": "Admin Allowlist Record",
       "description": "Trusted marker document granting admin access to a Firebase Auth UID.",
@@ -282,7 +323,7 @@
     },
     "/site_settings/{docId}": {
       "schema": { "$ref": "#/entities/SiteSettings" },
-      "description": "Single public company configuration document at /site_settings/company (public get, admin write)."
+      "description": "Public company config at /site_settings/company and salted PBKDF2 admin PIN hash at /site_settings/admin_pin (public get, admin write)."
     },
     "/catalog_categories/{categoryId}": {
       "schema": { "$ref": "#/entities/CatalogCategory" },
@@ -291,6 +332,10 @@
     "/catalog_items/{itemId}": {
       "schema": { "$ref": "#/entities/CatalogItem" },
       "description": "Published sub-items and services visible to all customers (public read, admin write)."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Published company news, offers, greetings, and new item notices (public read, admin write)."
     },
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminUser" },

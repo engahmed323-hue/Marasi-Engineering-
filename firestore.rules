@@ -280,6 +280,63 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidAnnouncement(data, announcementId) {
+      return data is map &&
+        data.keys().hasAll([
+          'id',
+          'titleAr',
+          'titleEn',
+          'bodyAr',
+          'bodyEn',
+          'category',
+          'publishedAt',
+          'active',
+          'sortOrder',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'titleAr',
+          'titleEn',
+          'bodyAr',
+          'bodyEn',
+          'category',
+          'publishedAt',
+          'active',
+          'sortOrder',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == announcementId &&
+        isBoundedString(data.titleAr, 1, 200) &&
+        isBoundedString(data.titleEn, 0, 200) &&
+        isBoundedString(data.bodyAr, 0, 2000) &&
+        isBoundedString(data.bodyEn, 0, 2000) &&
+        data.category in ['news', 'offer', 'greeting', 'new_item'] &&
+        isBoundedString(data.publishedAt, 1, 40) &&
+        data.active is bool &&
+        (data.sortOrder is int || data.sortOrder is float) &&
+        data.sortOrder >= 0 &&
+        data.sortOrder <= 10000 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminPinHash(data) {
+      return data is map &&
+        data.keys().hasAll(['pinHash', 'pinSalt', 'iterations', 'updatedAt']) &&
+        data.keys().hasOnly(['pinHash', 'pinSalt', 'iterations', 'updatedAt']) &&
+        data.pinHash is string &&
+        data.pinHash.size() == 64 &&
+        data.pinHash.matches('^[a-f0-9]{64}$') &&
+        data.pinSalt is string &&
+        data.pinSalt.size() == 32 &&
+        data.pinSalt.matches('^[a-f0-9]{32}$') &&
+        data.iterations is int &&
+        data.iterations >= 10000 &&
+        data.iterations <= 300000 &&
+        data.updatedAt is timestamp;
+    }
+
     // ---------- /rfq_quotes/{quoteId} ----------
     // Public visitors may submit new pending RFQs (write-only PII isolation).
     // Verified admins can read, list, price, update, and delete quotes.
@@ -327,44 +384,60 @@ service cloud.firestore {
     }
 
     // ---------- /site_settings/{docId} ----------
-    // Public get ONLY on the single published company info document; admin write only.
+    // Public get ONLY on company info and hashed admin PIN verifier; admin write only.
     match /site_settings/{docId} {
-      allow get: if docId == 'company' && isValidId(docId);
+      allow get: if isValidId(docId) && (docId == 'company' || docId == 'admin_pin');
       allow list: if false;
 
-      allow create: if docId == 'company' &&
-        isValidId(docId) &&
-        isValidSiteSettings(incoming()) &&
-        incoming().updatedAt == request.time &&
-        isAdmin();
-
-      allow update: if docId == 'company' &&
-        isValidId(docId) &&
-        isValidSiteSettings(incoming()) &&
-        incoming().updatedAt == request.time &&
+      allow create: if isValidId(docId) &&
         isAdmin() &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'companyNameAr',
-          'companyNameEn',
-          'addressAr',
-          'addressEn',
-          'taxRegNumber',
-          'phone',
-          'landline',
-          'mobileNumbers',
-          'whatsappNumbers',
-          'email',
-          'whatsappNumber',
-          'currencyAr',
-          'currencyEn',
-          'preambleAr',
-          'preambleEn',
-          'termsAr',
-          'termsEn',
-          'logoImage',
-          'watermarkImage',
-          'updatedAt'
-        ]);
+        incoming().updatedAt == request.time &&
+        (
+          (docId == 'company' && isValidSiteSettings(incoming())) ||
+          (docId == 'admin_pin' && isValidAdminPinHash(incoming()))
+        );
+
+      allow update: if isValidId(docId) &&
+        isAdmin() &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            docId == 'company' &&
+            isValidSiteSettings(incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'companyNameAr',
+              'companyNameEn',
+              'addressAr',
+              'addressEn',
+              'taxRegNumber',
+              'phone',
+              'landline',
+              'mobileNumbers',
+              'whatsappNumbers',
+              'email',
+              'whatsappNumber',
+              'currencyAr',
+              'currencyEn',
+              'preambleAr',
+              'preambleEn',
+              'termsAr',
+              'termsEn',
+              'logoImage',
+              'watermarkImage',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            docId == 'admin_pin' &&
+            isValidAdminPinHash(incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'pinHash',
+              'pinSalt',
+              'iterations',
+              'updatedAt'
+            ])
+          )
+        );
 
       allow delete: if false;
     }
@@ -431,6 +504,37 @@ service cloud.firestore {
         ]);
 
       allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // ---------- /announcements/{announcementId} ----------
+    // Public company news, offers, greetings, and new item notices (zero PII); admin write only.
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId);
+      allow list: if true;
+
+      allow create: if isValidId(announcementId) &&
+        isValidAnnouncement(incoming(), announcementId) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isValidId(announcementId) &&
+        isValidAnnouncement(incoming(), announcementId) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'titleAr',
+          'titleEn',
+          'bodyAr',
+          'bodyEn',
+          'category',
+          'publishedAt',
+          'active',
+          'sortOrder',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(announcementId) && isAdmin();
     }
 
     // ---------- /admins/{userId} ----------

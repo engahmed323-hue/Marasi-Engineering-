@@ -68,7 +68,10 @@ export function Hero({ lang, settings, onExploreDepartments, onOpenCustomItem }:
         {/* Centered Calm Hero Lockup: Enlarged Emblem above smaller harmonized Company Name */}
         <div className="max-w-2xl mx-auto text-center flex flex-col items-center">
           <div className="flex flex-col items-center mb-4">
-            <div className="-mt-4 -mb-6 sm:-mt-5 sm:-mb-8 transition-transform duration-300 hover:scale-[1.03]">
+            <div
+              data-marasi-hero-logo="true"
+              className="-mt-4 -mb-6 sm:-mt-5 sm:-mb-8 transition-transform duration-300 hover:scale-[1.03]"
+            >
               <BrandLogo
                 variant="hero"
                 logoSrc={settings.logoImage}
@@ -95,8 +98,8 @@ export function Hero({ lang, settings, onExploreDepartments, onOpenCustomItem }:
 
           <p className="text-[15px] sm:text-base text-[#5F5F59] leading-[1.85] max-w-[52ch] mb-8">
             {isEn
-              ? 'Your dependable engineering partner for industrial equipment maintenance, precision overhauls, and spare parts supply—built around clear specifications and fast formal A4 quotations.'
-              : 'شريككم الهندسي المعتمد في صيانة المعدات الصناعية وتوريد قطع الغيار والخامات المتخصصة — دقة في التنفيذ، ووضوح في التوصيف الفني، وسرعة في إصدار عروض الأسعار الرسمية بمقاس A4.'}
+              ? 'Your dependable engineering partner for industrial equipment maintenance, precision overhauls, and spare parts supply—built around clear specifications and fast formal quotations.'
+              : 'شريككم الهندسي المعتمد في صيانة المعدات الصناعية وتوريد قطع الغيار والخامات المتخصصة — دقة في التنفيذ، ووضوح في التوصيف الفني، وسرعة في إصدار عروض الأسعار الرسمية.'}
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3.5 sm:gap-4">

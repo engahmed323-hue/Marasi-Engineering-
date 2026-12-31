@@ -1,4 +1,5 @@
 import {
+  AnnouncementItem,
   CatalogItem,
   CompanySettings,
   CustomerInfo,
@@ -6,6 +7,7 @@ import {
   RfqLineItem,
   RfqQuoteRecord,
 } from '../types/store';
+import type { AdminPinConfig } from './pinCrypto';
 import {
   getEffectiveMobileNumbers,
   getEffectiveWhatsAppNumbers,
@@ -209,4 +211,44 @@ export function buildCatalogItemCloudPayload(
   if (item.notesAr) payload.notesAr = clampString(item.notesAr, 600);
   if (item.notesEn) payload.notesEn = clampString(item.notesEn, 600);
   return payload;
+}
+
+export function buildAnnouncementCloudPayload(
+  announcement: AnnouncementItem,
+  sortOrder: number,
+  timestampValue: unknown
+): Record<string, unknown> {
+  const safeId = clampCloudId(announcement.id, 'news');
+  const safeSort = Math.max(0, Math.min(10_000, Number.isFinite(sortOrder) ? sortOrder : 1));
+  const safeCategory =
+    announcement.category === 'offer' ||
+    announcement.category === 'greeting' ||
+    announcement.category === 'new_item'
+      ? announcement.category
+      : 'news';
+  return {
+    id: safeId,
+    titleAr: clampString(announcement.titleAr, 200) || 'إعلان جديد',
+    titleEn: clampString(announcement.titleEn, 200),
+    bodyAr: clampString(announcement.bodyAr, 2000),
+    bodyEn: clampString(announcement.bodyEn, 2000),
+    category: safeCategory,
+    publishedAt:
+      clampString(announcement.publishedAt, 40) || new Date().toISOString().slice(0, 10),
+    active: Boolean(announcement.active),
+    sortOrder: safeSort,
+    updatedAt: timestampValue,
+  };
+}
+
+export function buildAdminPinCloudPayload(
+  config: AdminPinConfig,
+  timestampValue: unknown
+): Record<string, unknown> {
+  return {
+    pinHash: config.pinHash.trim().toLowerCase(),
+    pinSalt: config.pinSalt.trim().toLowerCase(),
+    iterations: Math.max(10_000, Math.min(300_000, Math.trunc(config.iterations))),
+    updatedAt: timestampValue,
+  };
 }

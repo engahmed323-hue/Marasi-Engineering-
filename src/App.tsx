@@ -2,22 +2,27 @@ import { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { AdminAuthModal } from './components/AdminAuthModal';
 import { AdminDrawer } from './components/AdminDrawer';
+import { AnnouncementsSection } from './components/AnnouncementsSection';
 import { CatalogSection } from './components/CatalogSection';
 import { CustomItemModal } from './components/CustomItemModal';
 import { Footer } from './components/Footer';
 import { Hero } from './components/Hero';
 import { ItemDetailModal } from './components/ItemDetailModal';
+import { MarasiIntroSplash } from './components/MarasiIntroSplash';
+import { NewsTicker } from './components/NewsTicker';
 import { QuotationPdfModal } from './components/QuotationPdfModal';
 import { RfqDrawer } from './components/RfqDrawer';
 import { ActivePage, SidebarNav } from './components/SidebarNav';
 import { StorySection } from './components/StorySection';
 import {
+  DEFAULT_ANNOUNCEMENTS,
   DEFAULT_CATALOG_ITEMS,
   DEFAULT_MAIN_CATEGORIES,
   DEFAULT_SETTINGS,
 } from './data/marasiData';
 import { ADMIN_OWNER_EMAIL, auth, googleProvider } from './firebase';
 import {
+  AnnouncementItem,
   AppBackupPayload,
   CatalogItem,
   CompanySettings,
@@ -31,14 +36,24 @@ import {
   checkIsCloudAdmin,
   createAdminQuoteInCloud,
   deleteAdminQuoteInCloud,
+  loadAdminPinConfig,
+  loadPublicAnnouncements,
   loadPublicCatalog,
   loadPublicSiteSettings,
+  publishAdminPinConfig,
+  publishPublicAnnouncements,
   publishPublicCatalog,
   savePublicSiteSettings,
   submitClientQuoteToCloud,
   subscribeToAdminQuotes,
   updateAdminQuoteInCloud,
 } from './utils/firestoreSync';
+import {
+  AdminPinConfig,
+  createAdminPinConfig,
+  isValidPinConfig,
+  verifyPinAgainstConfig,
+} from './utils/pinCrypto';
 import {
   DEFAULT_ADMIN_PIN,
   formatQuoteRefNumber,
@@ -51,9 +66,11 @@ const STORAGE_KEYS = {
   settings: 'marasi_settings_v1',
   categories: 'marasi_categories_v1',
   items: 'marasi_items_v1',
+  announcements: 'marasi_announcements_v1',
   rfqCart: 'marasi_rfq_cart_v1',
   quotes: 'marasi_quotes_v1',
   adminPin: 'marasi_admin_pin_v1',
+  adminPinConfig: 'marasi_admin_pin_hash_v1',
 };
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -113,6 +130,11 @@ export default function App() {
       : DEFAULT_CATALOG_ITEMS;
   });
 
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>(() => {
+    const saved = readStorage<unknown>(STORAGE_KEYS.announcements, DEFAULT_ANNOUNCEMENTS);
+    return Array.isArray(saved) ? (saved as AnnouncementItem[]) : DEFAULT_ANNOUNCEMENTS;
+  });
+
   const [rfqCart, setRfqCart] = useState<RfqLineItem[]>(() => {
     const saved = readStorage<unknown>(STORAGE_KEYS.rfqCart, []);
     return Array.isArray(saved) ? (saved as RfqLineItem[]) : [];
@@ -130,6 +152,10 @@ export default function App() {
       return DEFAULT_ADMIN_PIN;
     }
   });
+  const [adminPinConfig, setAdminPinConfig] = useState<AdminPinConfig | null>(() => {
+    const saved = readStorage<unknown>(STORAGE_KEYS.adminPinConfig, null);
+    return isValidPinConfig(saved) ? saved : null;
+  });
   const [isAdmin, setIsAdmin] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [cloudUserUid, setCloudUserUid] = useState<string | null>(null);
@@ -138,6 +164,7 @@ export default function App() {
   const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
   const [isPublishingSettings, setIsPublishingSettings] = useState(false);
   const [isPublishingCatalog, setIsPublishingCatalog] = useState(false);
+  const [isPublishingAnnouncements, setIsPublishingAnnouncements] = useState(false);
   const [lastSubmitSyncState, setLastSubmitSyncState] = useState<
     'idle' | 'syncing' | 'synced' | 'offline'
   >('idle');
@@ -148,6 +175,7 @@ export default function App() {
   );
 
   const [activePage, setActivePage] = useState<ActivePage>('home');
+  const [showIntro, setShowIntro] = useState(true);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
 
   const [activeMainCategoryId, setActiveMainCategoryId] = useState<string | 'all' | null>(
@@ -187,8 +215,14 @@ export default function App() {
   useEffect(() => writeStorage(STORAGE_KEYS.settings, settings), [settings]);
   useEffect(() => writeStorage(STORAGE_KEYS.categories, mainCategories), [mainCategories]);
   useEffect(() => writeStorage(STORAGE_KEYS.items, items), [items]);
+  useEffect(() => writeStorage(STORAGE_KEYS.announcements, announcements), [announcements]);
   useEffect(() => writeStorage(STORAGE_KEYS.rfqCart, rfqCart), [rfqCart]);
   useEffect(() => writeStorage(STORAGE_KEYS.quotes, quotes), [quotes]);
+  useEffect(() => {
+    if (adminPinConfig) {
+      writeStorage(STORAGE_KEYS.adminPinConfig, adminPinConfig);
+    }
+  }, [adminPinConfig]);
 
   const isAdminOpenRef = useRef(false);
   useEffect(() => {
@@ -197,7 +231,7 @@ export default function App() {
 
   const lastPublicSyncAtRef = useRef<number>(0);
 
-  // Load published company settings, logo, and catalog on mount and when app returns to foreground
+  // Load published company settings, logo, catalog, announcements, and PIN hash on mount & foreground resume
   useEffect(() => {
     let active = true;
 
@@ -230,6 +264,19 @@ export default function App() {
               image: item.image || prevImages.get(item.id) || '',
             }));
           });
+        }
+      });
+      void loadPublicAnnouncements().then((remoteAnnouncements) => {
+        if (!active || !remoteAnnouncements || remoteAnnouncements.length === 0) return;
+        setAnnouncements(remoteAnnouncements);
+      });
+      void loadAdminPinConfig().then((remotePinConfig) => {
+        if (!active || !remotePinConfig) return;
+        setAdminPinConfig(remotePinConfig);
+        try {
+          localStorage.removeItem(STORAGE_KEYS.adminPin);
+        } catch {
+          // ignore
         }
       });
     };
@@ -388,6 +435,11 @@ export default function App() {
 
   const handleNavigateAbout = () => {
     setActivePage('about');
+    scrollToTop();
+  };
+
+  const handleNavigateAnnouncements = () => {
+    setActivePage('announcements');
     scrollToTop();
   };
 
@@ -723,8 +775,45 @@ export default function App() {
     }
   };
 
-  const handleVerifyAdminPin = (pin: string): boolean => {
-    if (verifyAdminPin(pin, adminPin)) {
+  const handlePublishAnnouncements = async () => {
+    if (!isCloudAdmin) return;
+    setIsPublishingAnnouncements(true);
+    try {
+      await publishPublicAnnouncements(announcements);
+      showToast(
+        isEn
+          ? 'News & events published to all customer apps.'
+          : 'تم نشر الأخبار والأحداث لجميع تطبيقات العملاء بنجاح.'
+      );
+    } catch {
+      showToast(
+        isEn
+          ? 'Failed to publish events. Please retry.'
+          : 'تعذر نشر الأخبار والأحداث سحابياً. يرجى المحاولة مرة أخرى.'
+      );
+    } finally {
+      setIsPublishingAnnouncements(false);
+    }
+  };
+
+  const handleVerifyAdminPin = async (pin: string): Promise<boolean> => {
+    // Always fetch latest cloud PIN hash before checking so mobile APKs immediately reject old passwords
+    const latestRemote = await loadAdminPinConfig();
+    const effectiveConfig = latestRemote ?? adminPinConfig;
+    if (latestRemote) {
+      setAdminPinConfig(latestRemote);
+      try {
+        localStorage.removeItem(STORAGE_KEYS.adminPin);
+      } catch {
+        // ignore
+      }
+    }
+
+    const ok = effectiveConfig
+      ? await verifyPinAgainstConfig(pin, effectiveConfig)
+      : verifyAdminPin(pin, adminPin);
+
+    if (ok) {
       setIsAdmin(true);
       setIsAdminOpen(true);
       return true;
@@ -732,13 +821,41 @@ export default function App() {
     return false;
   };
 
-  const handleChangePassword = (newPin: string) => {
-    setAdminPin(newPin);
+  const handleChangePassword = async (newPin: string): Promise<void> => {
+    const trimmed = newPin.trim();
+    const hashed = await createAdminPinConfig(trimmed);
+    setAdminPinConfig(hashed);
+    setAdminPin(trimmed);
     try {
-      localStorage.setItem(STORAGE_KEYS.adminPin, newPin);
+      localStorage.removeItem(STORAGE_KEYS.adminPin);
+      localStorage.setItem(STORAGE_KEYS.adminPinConfig, JSON.stringify(hashed));
     } catch {
       // ignore
     }
+
+    if (isCloudAdmin) {
+      try {
+        await publishAdminPinConfig(hashed);
+        showToast(
+          isEn
+            ? 'Admin password encrypted & synced to all mobile apps.'
+            : 'تم تشفير كلمة السر ومزامنتها تلقائياً على جميع تطبيقات الموبايل.'
+        );
+      } catch {
+        showToast(
+          isEn
+            ? 'Password updated locally; cloud sync failed.'
+            : 'تم تحديث كلمة السر محلياً فقط؛ تعذرت المزامنة السحابية.'
+        );
+      }
+      return;
+    }
+
+    showToast(
+      isEn
+        ? 'Password updated locally only. Connect Google to sync to mobile apps.'
+        : 'تم التحديث محلياً فقط — اربط حساب جوجل لمزامنتها على تطبيقات الموبايل.'
+    );
   };
 
   const handleExportBackup = () => {
@@ -749,6 +866,7 @@ export default function App() {
       mainCategories,
       items,
       quotes,
+      announcements,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -772,6 +890,7 @@ export default function App() {
         setSettings({ ...DEFAULT_SETTINGS, ...parsed.settings });
         if (parsed.mainCategories.length > 0) setMainCategories(parsed.mainCategories);
         if (parsed.items.length > 0) setItems(parsed.items);
+        if (Array.isArray(parsed.announcements)) setAnnouncements(parsed.announcements);
         setQuotes(parsed.quotes);
         showToast(isEn ? 'Backup imported successfully.' : 'تم استيراد النسخة الاحتياطية بنجاح.');
       } catch {
@@ -785,6 +904,7 @@ export default function App() {
     setSettings(DEFAULT_SETTINGS);
     setMainCategories(DEFAULT_MAIN_CATEGORIES);
     setItems(DEFAULT_CATALOG_ITEMS);
+    setAnnouncements(DEFAULT_ANNOUNCEMENTS);
     setQuotes([]);
     setRfqCart([]);
     setActiveMainCategoryId('engineering-services');
@@ -799,21 +919,33 @@ export default function App() {
     : '';
 
   const activePdfQuote = quotes.find((q) => q.id === activePdfQuoteId) ?? null;
+  const activeAnnouncementsCount = announcements.filter((a) => a.active).length;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F8F6] text-[#141413]">
+      {showIntro && (
+        <MarasiIntroSplash
+          logoSrc={settings.logoImage}
+          companyNameAr={settings.companyNameAr}
+          companyNameEn={settings.companyNameEn}
+          lang={lang}
+          onComplete={() => setShowIntro(false)}
+        />
+      )}
       <SidebarNav
         lang={lang}
         settings={settings}
         mainCategories={mainCategories}
         activePage={activePage}
         activeMainCategoryId={activeMainCategoryId}
+        activeAnnouncementsCount={activeAnnouncementsCount}
         rfqCount={rfqCart.length}
         isAdmin={isAdmin}
         isMobileOpen={isMobileNavOpen}
         onSetMobileOpen={setIsMobileNavOpen}
         onNavigateHome={handleNavigateHome}
         onNavigateAbout={handleNavigateAbout}
+        onNavigateAnnouncements={handleNavigateAnnouncements}
         onNavigateCategory={handleNavigateCategory}
         onOpenCustomItem={() => setIsCustomItemOpen(true)}
         onOpenRfq={() => setIsRfqOpen(true)}
@@ -828,6 +960,12 @@ export default function App() {
       />
 
       <div className="flex-1 flex flex-col lg:ps-[272px] min-w-0">
+        <NewsTicker
+          lang={lang}
+          announcements={announcements}
+          onOpenAnnouncements={handleNavigateAnnouncements}
+        />
+
         <main className="flex-1">
           {activePage === 'home' && (
             <Hero
@@ -851,6 +989,15 @@ export default function App() {
               onOpenItem={setActiveItem}
               onQuickAddItem={handleQuickAddItem}
               onOpenCustomItem={() => setIsCustomItemOpen(true)}
+              onOpenAdmin={() => setIsAdminOpen(true)}
+            />
+          )}
+
+          {activePage === 'announcements' && (
+            <AnnouncementsSection
+              lang={lang}
+              announcements={announcements}
+              isAdmin={isAdmin}
               onOpenAdmin={() => setIsAdminOpen(true)}
             />
           )}
@@ -934,15 +1081,18 @@ export default function App() {
         settings={settings}
         mainCategories={mainCategories}
         items={items}
+        announcements={announcements}
         quotes={quotes}
         isCloudAdmin={isCloudAdmin}
         cloudUserEmail={cloudUserEmail}
         cloudSyncError={cloudSyncError}
         isPublishingSettings={isPublishingSettings}
         isPublishingCatalog={isPublishingCatalog}
+        isPublishingAnnouncements={isPublishingAnnouncements}
         onGoogleSignIn={handleGoogleSignIn}
         onPublishSettings={handlePublishSettings}
         onPublishCatalog={handlePublishCatalog}
+        onPublishAnnouncements={handlePublishAnnouncements}
         onClose={() => {
           flushPendingQuoteUpdates();
           setIsAdminOpen(false);
@@ -958,6 +1108,7 @@ export default function App() {
         onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
         onSaveCategories={setMainCategories}
         onSaveItems={setItems}
+        onSaveAnnouncements={setAnnouncements}
         onUpdateQuote={handleUpdateQuote}
         onCreateNewQuote={handleCreateNewAdminQuote}
         onDeleteQuote={handleDeleteQuote}

@@ -1,17 +1,19 @@
 import { useState } from 'react';
 import { Cloud, CloudOff, LogOut, X } from 'lucide-react';
 import {
+  AnnouncementItem,
   CatalogItem,
   CompanySettings,
   Language,
   MainCategory,
   RfqQuoteRecord,
 } from '../types/store';
+import { AdminAnnouncementsTab } from './admin/AdminAnnouncementsTab';
 import { AdminCatalogTab } from './admin/AdminCatalogTab';
 import { AdminQuotesTab } from './admin/AdminQuotesTab';
 import { AdminSettingsTab } from './admin/AdminSettingsTab';
 
-type AdminTab = 'quotes' | 'catalog' | 'settings';
+type AdminTab = 'quotes' | 'catalog' | 'announcements' | 'settings';
 
 interface AdminDrawerProps {
   lang: Language;
@@ -19,25 +21,29 @@ interface AdminDrawerProps {
   settings: CompanySettings;
   mainCategories: MainCategory[];
   items: CatalogItem[];
+  announcements: AnnouncementItem[];
   quotes: RfqQuoteRecord[];
   isCloudAdmin: boolean;
   cloudUserEmail: string | null;
   cloudSyncError: string | null;
   isPublishingSettings: boolean;
   isPublishingCatalog: boolean;
+  isPublishingAnnouncements: boolean;
   onGoogleSignIn: () => Promise<{ ok: boolean; error?: string }>;
   onPublishSettings: () => Promise<void>;
   onPublishCatalog: () => Promise<void>;
+  onPublishAnnouncements: () => Promise<void>;
   onClose: () => void;
   onLock: () => void;
   onUpdateSettings: (patch: Partial<CompanySettings>) => void;
   onSaveCategories: (categories: MainCategory[]) => void;
   onSaveItems: (items: CatalogItem[]) => void;
+  onSaveAnnouncements: (announcements: AnnouncementItem[]) => void;
   onUpdateQuote: (quote: RfqQuoteRecord) => void;
   onCreateNewQuote: () => RfqQuoteRecord;
   onDeleteQuote: (id: string) => void;
   onOpenPdfPreview: (quote: RfqQuoteRecord) => void;
-  onChangePassword: (newPin: string) => void;
+  onChangePassword: (newPin: string) => Promise<void>;
   onExportBackup: () => void;
   onImportBackup: (file: File) => void;
   onResetDefaults: () => void;
@@ -50,20 +56,24 @@ export function AdminDrawer({
   settings,
   mainCategories,
   items,
+  announcements,
   quotes,
   isCloudAdmin,
   cloudUserEmail,
   cloudSyncError,
   isPublishingSettings,
   isPublishingCatalog,
+  isPublishingAnnouncements,
   onGoogleSignIn,
   onPublishSettings,
   onPublishCatalog,
+  onPublishAnnouncements,
   onClose,
   onLock,
   onUpdateSettings,
   onSaveCategories,
   onSaveItems,
+  onSaveAnnouncements,
   onUpdateQuote,
   onCreateNewQuote,
   onDeleteQuote,
@@ -202,6 +212,17 @@ export function AdminDrawer({
           </button>
           <button
             type="button"
+            onClick={() => setTab('announcements')}
+            className={`px-3.5 py-2 text-xs font-semibold rounded-sm whitespace-nowrap shrink-0 cursor-pointer ${
+              tab === 'announcements'
+                ? 'bg-[#141413] text-white'
+                : 'text-[#5F5F59] hover:text-[#141413] hover:bg-[#EFEFEC]'
+            }`}
+          >
+            {isEn ? `Events (${announcements.length})` : `الأخبار والأحداث (${announcements.length})`}
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('settings')}
             className={`px-3.5 py-2 text-xs font-semibold rounded-sm whitespace-nowrap shrink-0 cursor-pointer ${
               tab === 'settings'
@@ -237,6 +258,18 @@ export function AdminDrawer({
               onPublishCatalog={onPublishCatalog}
               onSaveCategories={onSaveCategories}
               onSaveItems={onSaveItems}
+              onNotify={onNotify}
+            />
+          )}
+
+          {tab === 'announcements' && (
+            <AdminAnnouncementsTab
+              lang={lang}
+              announcements={announcements}
+              isCloudAdmin={isCloudAdmin}
+              isPublishingAnnouncements={isPublishingAnnouncements}
+              onPublishAnnouncements={onPublishAnnouncements}
+              onSaveAnnouncements={onSaveAnnouncements}
               onNotify={onNotify}
             />
           )}

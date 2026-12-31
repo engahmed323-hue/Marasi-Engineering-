@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CompanySettings, RfqQuoteRecord } from '../types/store.ts';
 import {
+  buildAdminPinCloudPayload,
+  buildAnnouncementCloudPayload,
   buildCatalogCategoryCloudPayload,
   buildCatalogItemCloudPayload,
   buildClientQuoteCloudPayload,
@@ -10,6 +12,11 @@ import {
   MAX_LOGO_IMAGE_CHARS,
   sanitizeLineItemForCloud,
 } from './firestorePayloads.ts';
+import {
+  createAdminPinConfig,
+  isValidPinConfig,
+  verifyPinAgainstConfig,
+} from './pinCrypto.ts';
 
 const SAMPLE_SETTINGS: CompanySettings = {
   companyNameAr: 'مراسي للخدمات الهندسية والتوريدات',
@@ -170,4 +177,46 @@ test('catalog payload builders clamp IDs, bounds, and images cleanly', () => {
   assert.equal(item.image, '');
   assert.equal(item.notesAr, 'ملاحظة');
   assert.equal('notesEn' in item, false);
+});
+
+test('announcement and admin PIN hash payload builders enforce bounds and valid formats', () => {
+  const news = buildAnnouncementCloudPayload(
+    {
+      id: 'news 2026!',
+      titleAr: 'تهنئة بالعام الجديد',
+      titleEn: 'Happy New Year',
+      bodyAr: 'كل عام وأنتم بخير',
+      bodyEn: 'Wishing you success',
+      category: 'greeting',
+      publishedAt: '2026-12-30',
+      active: true,
+      sortOrder: 2,
+    },
+    1,
+    'SERVER_TS'
+  );
+  assert.equal(news.id, 'news-2026-');
+  assert.equal(news.category, 'greeting');
+  assert.equal(news.active, true);
+  assert.equal(news.sortOrder, 1);
+
+  const pinPayload = buildAdminPinCloudPayload(
+    {
+      pinHash: 'A'.repeat(64),
+      pinSalt: 'B'.repeat(32),
+      iterations: 999_999,
+    },
+    'SERVER_TS'
+  );
+  assert.equal(pinPayload.pinHash, 'a'.repeat(64));
+  assert.equal(pinPayload.pinSalt, 'b'.repeat(32));
+  assert.equal(pinPayload.iterations, 300_000);
+});
+
+test('createAdminPinConfig hashes PIN with PBKDF2-SHA256 and rejects default/wrong PINs', async () => {
+  const config = await createAdminPinConfig('Marasi#2027', 10_000);
+  assert.equal(isValidPinConfig(config), true);
+  assert.equal(await verifyPinAgainstConfig('Marasi#2027', config), true);
+  assert.equal(await verifyPinAgainstConfig('12345', config), false);
+  assert.equal(await verifyPinAgainstConfig('wrong', config), false);
 });
