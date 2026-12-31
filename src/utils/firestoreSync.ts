@@ -37,6 +37,7 @@ import {
   clampCloudId,
   clampNumber,
   isVerifiedOwnerEmail,
+  MAX_ANNOUNCEMENT_IMAGE_CHARS,
   MAX_CATALOG_IMAGE_CHARS,
   MAX_LOGO_IMAGE_CHARS,
   MAX_WATERMARK_IMAGE_CHARS,
@@ -526,6 +527,10 @@ export async function loadPublicAnnouncements(): Promise<AnnouncementItem[] | nu
         publishedAt: typeof raw.publishedAt === 'string' ? raw.publishedAt : '',
         active: typeof raw.active === 'boolean' ? raw.active : true,
         sortOrder: typeof raw.sortOrder === 'number' ? raw.sortOrder : 1,
+        image:
+          typeof raw.image === 'string' && raw.image.length > 0 && !isBrittleBundledAssetUrl(raw.image)
+            ? raw.image
+            : undefined,
       };
     });
   } catch (error) {
@@ -548,9 +553,13 @@ export async function publishPublicAnnouncements(
     for (let i = 0; i < announcements.length; i++) {
       const item = announcements[i];
       const safeId = clampCloudId(item.id, 'news');
+      const safeImage =
+        item.image && isPublishableImageUrl(item.image)
+          ? await compressDataUrlForCloud(item.image, 760, MAX_ANNOUNCEMENT_IMAGE_CHARS)
+          : '';
       batch.set(
         doc(db, ANNOUNCEMENTS_COLLECTION, safeId),
-        buildAnnouncementCloudPayload(item, i + 1, ts)
+        buildAnnouncementCloudPayload(item, i + 1, ts, safeImage)
       );
     }
 

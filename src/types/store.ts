@@ -111,6 +111,7 @@ export interface AnnouncementItem {
   publishedAt: string;
   active: boolean;
   sortOrder: number;
+  image?: string;
 }
 
 export interface AppBackupPayload {

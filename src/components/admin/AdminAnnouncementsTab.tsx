@@ -1,6 +1,7 @@
-import { ArrowDown, ArrowUp, Cloud, Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Cloud, Eye, EyeOff, ImagePlus, Plus, Trash2, X } from 'lucide-react';
 import { AnnouncementCategory, AnnouncementItem, Language } from '../../types/store';
 import { ANNOUNCEMENT_CATEGORIES, getAnnouncementCategoryLabel } from '../../utils/announcements';
+import { readImageFileAsDataUrl } from '../../utils/imageUpload';
 import { reorderList } from '../../utils/rfqLogic';
 
 interface AdminAnnouncementsTabProps {
@@ -59,6 +60,29 @@ export function AdminAnnouncementsTab({
       .filter((a) => a.id !== id)
       .map((item, idx) => ({ ...item, sortOrder: idx + 1 }));
     onSaveAnnouncements(remaining);
+  };
+
+  const handleUploadImage = async (id: string, file?: File) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      onNotify(
+        isEn
+          ? 'Please select a valid image file (JPG, PNG, WebP).'
+          : 'يرجى اختيار ملف صورة صالح (JPG أو PNG أو WebP).'
+      );
+      return;
+    }
+    try {
+      const dataUrl = await readImageFileAsDataUrl(file, 960);
+      handleUpdate(id, { image: dataUrl });
+      onNotify(
+        isEn
+          ? 'Event image added — click Publish to show it to all customers.'
+          : 'تمت إضافة صورة الحدث — اضغط «نشر الأخبار والأحداث» لتصل لكل العملاء.'
+      );
+    } catch {
+      onNotify(isEn ? 'Failed to read image file.' : 'تعذر قراءة ملف الصورة.');
+    }
   };
 
   return (
@@ -191,6 +215,62 @@ export function AdminAnnouncementsTab({
                     onChange={(e) => handleUpdate(item.id, { bodyEn: e.target.value })}
                     className="w-full p-2.5 bg-[#F8F8F6] border border-[#E2E2DC] rounded-sm"
                   />
+                </div>
+                <div className="sm:col-span-3 pt-1">
+                  <label className="block text-[#5F5F59] mb-1.5">
+                    {isEn ? 'Event Image (optional)' : 'صورة الخبر أو الحدث (اختياري)'}
+                  </label>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {item.image ? (
+                      <div className="relative group shrink-0">
+                        <img
+                          src={item.image}
+                          alt={item.titleAr}
+                          className="w-28 h-20 object-cover rounded-sm border border-[#E2E2DC] bg-[#F8F8F6]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleUpdate(item.id, { image: '' })}
+                          aria-label={isEn ? 'Remove image' : 'إزالة الصورة'}
+                          className="absolute -top-2 -end-2 w-6 h-6 rounded-full bg-[#991B1B] text-white flex items-center justify-center shadow-sm hover:opacity-90 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : null}
+
+                    <label className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#F8F8F6] border border-[#E2E2DC] rounded-sm font-medium text-[#141413] hover:border-[#141413] cursor-pointer">
+                      <ImagePlus className="w-3.5 h-3.5 text-[#2F4838]" />
+                      <span>
+                        {item.image
+                          ? isEn
+                            ? 'Change Image'
+                            : 'تغيير الصورة'
+                          : isEn
+                            ? 'Upload Image'
+                            : 'رفع صورة للحدث'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        onChange={(e) => {
+                          void handleUploadImage(item.id, e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+
+                    {item.image && (
+                      <button
+                        type="button"
+                        onClick={() => handleUpdate(item.id, { image: '' })}
+                        className="text-[11px] font-medium text-[#991B1B] hover:underline cursor-pointer"
+                      >
+                        {isEn ? 'Remove image' : 'حذف الصورة'}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 

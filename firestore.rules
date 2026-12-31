@@ -318,6 +318,7 @@ service cloud.firestore {
           'publishedAt',
           'active',
           'sortOrder',
+          'image',
           'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -332,6 +333,7 @@ service cloud.firestore {
         (data.sortOrder is int || data.sortOrder is float) &&
         data.sortOrder >= 0 &&
         data.sortOrder <= 10000 &&
+        (!('image' in data) || isBoundedString(data.image, 0, 160000)) &&
         data.updatedAt is timestamp;
     }
 
@@ -571,6 +573,7 @@ service cloud.firestore {
           'publishedAt',
           'active',
           'sortOrder',
+          'image',
           'updatedAt'
         ]);
 

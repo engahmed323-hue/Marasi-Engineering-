@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Calendar, Megaphone } from 'lucide-react';
+import { Calendar, Megaphone, X } from 'lucide-react';
 import { AnnouncementCategory, AnnouncementItem, Language } from '../types/store';
 import {
   ANNOUNCEMENT_CATEGORIES,
@@ -23,6 +23,7 @@ export function AnnouncementsSection({
 }: AnnouncementsSectionProps) {
   const isEn = lang === 'en';
   const [filter, setFilter] = useState<'all' | AnnouncementCategory>('all');
+  const [lightbox, setLightbox] = useState<{ src: string; title: string } | null>(null);
 
   const activeItems = [...announcements]
     .filter((a) => a.active)
@@ -122,37 +123,85 @@ export function AnnouncementsSection({
               return (
                 <article
                   key={item.id}
-                  className="bg-white border border-[#E2E2DC] rounded-sm p-6 flex flex-col gap-3 transition-colors hover:border-[#141413]/30"
+                  className="bg-white border border-[#E2E2DC] rounded-sm overflow-hidden flex flex-col transition-colors hover:border-[#141413]/30"
                 >
-                  <div className="flex items-center justify-between gap-3 flex-wrap">
-                    <span
-                      className={`inline-flex items-center px-2.5 py-0.5 text-[11px] font-semibold border rounded-sm ${catStyle}`}
+                  {item.image && (
+                    <button
+                      type="button"
+                      onClick={() => setLightbox({ src: item.image!, title })}
+                      aria-label={isEn ? `Zoom image: ${title}` : `تكبير صورة: ${title}`}
+                      className="block w-full aspect-[16/9] bg-[#F2F2EE] border-b border-[#E2E2DC] overflow-hidden cursor-zoom-in group"
                     >
-                      {catLabel}
-                    </span>
-                    {item.publishedAt && (
-                      <span className="inline-flex items-center gap-1.5 text-[11px] text-[#5F5F59] tabular-nums">
-                        <Calendar className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                        <span>{formatArabicDate(item.publishedAt, lang)}</span>
+                      <img
+                        src={item.image}
+                        alt={title}
+                        loading="lazy"
+                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      />
+                    </button>
+                  )}
+
+                  <div className="p-6 flex flex-col gap-3 flex-1">
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 text-[11px] font-semibold border rounded-sm ${catStyle}`}
+                      >
+                        {catLabel}
                       </span>
+                      {item.publishedAt && (
+                        <span className="inline-flex items-center gap-1.5 text-[11px] text-[#5F5F59] tabular-nums">
+                          <Calendar className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                          <span>{formatArabicDate(item.publishedAt, lang)}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <h2 className="font-display text-lg sm:text-xl font-bold text-[#141413] leading-snug">
+                      {title}
+                    </h2>
+
+                    {body && (
+                      <p className="text-sm text-[#5F5F59] leading-[1.85] whitespace-pre-line">
+                        {body}
+                      </p>
                     )}
                   </div>
-
-                  <h2 className="font-display text-lg sm:text-xl font-bold text-[#141413] leading-snug">
-                    {title}
-                  </h2>
-
-                  {body && (
-                    <p className="text-sm text-[#5F5F59] leading-[1.85] whitespace-pre-line">
-                      {body}
-                    </p>
-                  )}
                 </article>
               );
             })}
           </div>
         )}
       </div>
+
+      {lightbox && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={lightbox.title}
+          onClick={() => setLightbox(null)}
+          className="fixed inset-0 z-[80] bg-black/80 backdrop-blur-[2px] flex items-center justify-center p-4 sm:p-8"
+        >
+          <button
+            type="button"
+            onClick={() => setLightbox(null)}
+            aria-label={isEn ? 'Close image preview' : 'إغلاق معاينة الصورة'}
+            className="fixed top-4 end-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-4xl max-h-[88vh] flex flex-col items-center gap-3"
+          >
+            <img
+              src={lightbox.src}
+              alt={lightbox.title}
+              className="max-w-full max-h-[80vh] object-contain rounded-sm shadow-2xl"
+            />
+            <p className="text-sm font-medium text-white text-center">{lightbox.title}</p>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

@@ -17,6 +17,7 @@ export const ADMIN_OWNER_EMAIL = 'eng.ahmed323@gmail.com';
 export const MAX_LOGO_IMAGE_CHARS = 160_000;
 export const MAX_WATERMARK_IMAGE_CHARS = 220_000;
 export const MAX_CATALOG_IMAGE_CHARS = 160_000;
+export const MAX_ANNOUNCEMENT_IMAGE_CHARS = 160_000;
 export const MAX_INTRO_AUDIO_CHARS = 440_000;
 
 export function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
@@ -237,7 +238,8 @@ export function buildCatalogItemCloudPayload(
 export function buildAnnouncementCloudPayload(
   announcement: AnnouncementItem,
   sortOrder: number,
-  timestampValue: unknown
+  timestampValue: unknown,
+  safeImage?: string
 ): Record<string, unknown> {
   const safeId = clampCloudId(announcement.id, 'news');
   const safeSort = Math.max(0, Math.min(10_000, Number.isFinite(sortOrder) ? sortOrder : 1));
@@ -247,7 +249,7 @@ export function buildAnnouncementCloudPayload(
     announcement.category === 'new_item'
       ? announcement.category
       : 'news';
-  return {
+  const payload: Record<string, unknown> = {
     id: safeId,
     titleAr: clampString(announcement.titleAr, 200) || 'إعلان جديد',
     titleEn: clampString(announcement.titleEn, 200),
@@ -260,6 +262,16 @@ export function buildAnnouncementCloudPayload(
     sortOrder: safeSort,
     updatedAt: timestampValue,
   };
+  const resolvedImage = sanitizeCloudImageField(
+    safeImage !== undefined ? safeImage : announcement.image,
+    MAX_ANNOUNCEMENT_IMAGE_CHARS
+  );
+  if (resolvedImage) {
+    payload.image = resolvedImage;
+  } else {
+    payload.image = '';
+  }
+  return payload;
 }
 
 export function buildAdminPinCloudPayload(

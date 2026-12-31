@@ -300,6 +300,11 @@
         "publishedAt": { "type": "string", "maxLength": 40 },
         "active": { "type": "boolean" },
         "sortOrder": { "type": "number" },
+        "image": {
+          "type": "string",
+          "maxLength": 160000,
+          "description": "Optional compressed JPEG/PNG data URI, https URL, or relative path for announcement image."
+        },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [

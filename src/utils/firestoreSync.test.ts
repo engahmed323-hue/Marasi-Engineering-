@@ -193,6 +193,7 @@ test('announcement and admin PIN hash payload builders enforce bounds and valid 
       publishedAt: '2026-12-30',
       active: true,
       sortOrder: 2,
+      image: 'data:image/jpeg;base64,/9j/4AAQ',
     },
     1,
     'SERVER_TS'
@@ -201,6 +202,25 @@ test('announcement and admin PIN hash payload builders enforce bounds and valid 
   assert.equal(news.category, 'greeting');
   assert.equal(news.active, true);
   assert.equal(news.sortOrder, 1);
+  assert.equal(news.image, 'data:image/jpeg;base64,/9j/4AAQ');
+
+  const oversizedNews = buildAnnouncementCloudPayload(
+    {
+      id: 'news-big',
+      titleAr: 'خبر',
+      titleEn: '',
+      bodyAr: '',
+      bodyEn: '',
+      category: 'news',
+      publishedAt: '2026-12-30',
+      active: true,
+      sortOrder: 1,
+      image: 'X'.repeat(200_000),
+    },
+    1,
+    'SERVER_TS'
+  );
+  assert.equal(oversizedNews.image, '');
 
   const pinPayload = buildAdminPinCloudPayload(
     {
