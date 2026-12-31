@@ -84,31 +84,44 @@ export default function App() {
   const isEn = lang === 'en';
 
   const [settings, setSettings] = useState<CompanySettings>(() => {
-    const saved = readStorage<Partial<CompanySettings>>(STORAGE_KEYS.settings, {});
-    const merged = { ...DEFAULT_SETTINGS, ...saved };
+    const saved = readStorage<unknown>(STORAGE_KEYS.settings, {});
+    const safeSaved =
+      saved && typeof saved === 'object' && !Array.isArray(saved)
+        ? (saved as Partial<CompanySettings>)
+        : {};
+    const merged = { ...DEFAULT_SETTINGS, ...safeSaved };
     if (merged.logoImage && merged.logoImage.includes('marasi_logo_icon_')) {
       merged.logoImage = './icon.jpg';
+    }
+    if (merged.watermarkImage && merged.watermarkImage.includes('/assets/hero_industrial_watermark_')) {
+      merged.watermarkImage = DEFAULT_SETTINGS.watermarkImage;
     }
     return merged;
   });
 
   const [mainCategories, setMainCategories] = useState<MainCategory[]>(() => {
-    const saved = readStorage<MainCategory[]>(STORAGE_KEYS.categories, DEFAULT_MAIN_CATEGORIES);
-    return Array.isArray(saved) && saved.length > 0 ? saved : DEFAULT_MAIN_CATEGORIES;
+    const saved = readStorage<unknown>(STORAGE_KEYS.categories, DEFAULT_MAIN_CATEGORIES);
+    return Array.isArray(saved) && saved.length > 0
+      ? (saved as MainCategory[])
+      : DEFAULT_MAIN_CATEGORIES;
   });
 
   const [items, setItems] = useState<CatalogItem[]>(() => {
-    const saved = readStorage<CatalogItem[]>(STORAGE_KEYS.items, DEFAULT_CATALOG_ITEMS);
-    return Array.isArray(saved) && saved.length > 0 ? saved : DEFAULT_CATALOG_ITEMS;
+    const saved = readStorage<unknown>(STORAGE_KEYS.items, DEFAULT_CATALOG_ITEMS);
+    return Array.isArray(saved) && saved.length > 0
+      ? (saved as CatalogItem[])
+      : DEFAULT_CATALOG_ITEMS;
   });
 
-  const [rfqCart, setRfqCart] = useState<RfqLineItem[]>(() =>
-    readStorage<RfqLineItem[]>(STORAGE_KEYS.rfqCart, [])
-  );
+  const [rfqCart, setRfqCart] = useState<RfqLineItem[]>(() => {
+    const saved = readStorage<unknown>(STORAGE_KEYS.rfqCart, []);
+    return Array.isArray(saved) ? (saved as RfqLineItem[]) : [];
+  });
 
-  const [quotes, setQuotes] = useState<RfqQuoteRecord[]>(() =>
-    readStorage<RfqQuoteRecord[]>(STORAGE_KEYS.quotes, [])
-  );
+  const [quotes, setQuotes] = useState<RfqQuoteRecord[]>(() => {
+    const saved = readStorage<unknown>(STORAGE_KEYS.quotes, []);
+    return Array.isArray(saved) ? (saved as RfqQuoteRecord[]) : [];
+  });
 
   const [adminPin, setAdminPin] = useState<string>(() => {
     try {
@@ -177,36 +190,66 @@ export default function App() {
   useEffect(() => writeStorage(STORAGE_KEYS.rfqCart, rfqCart), [rfqCart]);
   useEffect(() => writeStorage(STORAGE_KEYS.quotes, quotes), [quotes]);
 
-  // Load published company settings, logo, and catalog once on mount
+  const isAdminOpenRef = useRef(false);
+  useEffect(() => {
+    isAdminOpenRef.current = isAdminOpen;
+  }, [isAdminOpen]);
+
+  const lastPublicSyncAtRef = useRef<number>(0);
+
+  // Load published company settings, logo, and catalog on mount and when app returns to foreground
   useEffect(() => {
     let active = true;
-    void loadPublicSiteSettings().then((remote) => {
-      if (!active || !remote) return;
-      setSettings((prev) => ({ ...prev, ...remote }));
-    });
-    void loadPublicCatalog().then((remoteCatalog) => {
-      if (!active || !remoteCatalog) return;
-      if (remoteCatalog.categories.length > 0) {
-        setMainCategories((prev) => {
-          const prevImages = new Map(prev.map((c) => [c.id, c.image]));
-          return remoteCatalog.categories.map((cat) => ({
-            ...cat,
-            image: cat.image || prevImages.get(cat.id) || '',
-          }));
-        });
+
+    const syncPublicData = (force = false) => {
+      if (!force && isAdminOpenRef.current) return;
+      const now = Date.now();
+      if (!force && now - lastPublicSyncAtRef.current < 30_000) return;
+      lastPublicSyncAtRef.current = now;
+
+      void loadPublicSiteSettings().then((remote) => {
+        if (!active || !remote) return;
+        setSettings((prev) => ({ ...prev, ...remote }));
+      });
+      void loadPublicCatalog().then((remoteCatalog) => {
+        if (!active || !remoteCatalog) return;
+        if (remoteCatalog.categories.length > 0) {
+          setMainCategories((prev) => {
+            const prevImages = new Map(prev.map((c) => [c.id, c.image]));
+            return remoteCatalog.categories.map((cat) => ({
+              ...cat,
+              image: cat.image || prevImages.get(cat.id) || '',
+            }));
+          });
+        }
+        if (remoteCatalog.items.length > 0) {
+          setItems((prev) => {
+            const prevImages = new Map(prev.map((it) => [it.id, it.image]));
+            return remoteCatalog.items.map((item) => ({
+              ...item,
+              image: item.image || prevImages.get(item.id) || '',
+            }));
+          });
+        }
+      });
+    };
+
+    syncPublicData(true);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncPublicData(false);
       }
-      if (remoteCatalog.items.length > 0) {
-        setItems((prev) => {
-          const prevImages = new Map(prev.map((it) => [it.id, it.image]));
-          return remoteCatalog.items.map((item) => ({
-            ...item,
-            image: item.image || prevImages.get(item.id) || '',
-          }));
-        });
-      }
-    });
+    };
+    const handleFocus = () => syncPublicData(false);
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+
     return () => {
       active = false;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
     };
   }, []);
 

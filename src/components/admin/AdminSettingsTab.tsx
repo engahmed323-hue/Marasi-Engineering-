@@ -498,8 +498,8 @@ export function AdminSettingsTab({
         </h3>
         <p className="text-[#5F5F59] leading-relaxed">
           {isEn
-            ? 'Customer RFQs sync directly to the cloud when connected with Google. Catalog changes and images stay saved locally, so export a JSON backup regularly.'
-            : 'تُزامَن طلبات عروض الأسعار سحابياً عند ربط حساب جوجل، بينما تبقى تعديلات الكتالوج والصور محفوظة محلياً. يمكنك تصدير نسخة احتياطية JSON في أي وقت.'}
+            ? 'Customer RFQs sync live when connected with Google, and company info, logo, departments, items, and images can be published to all customer apps using the Publish buttons above. You can also export a JSON backup anytime.'
+            : 'تُزامَن طلبات عروض الأسعار مباشرة عند ربط حساب جوجل، ويمكن نشر بيانات الشركة والشعار والأقسام والبنود والصور لجميع العملاء من أزرار النشر بالأعلى. يمكنك أيضاً تصدير نسخة احتياطية JSON في أي وقت.'}
         </p>
 
         <div className="flex flex-wrap items-center gap-2.5 pt-1">

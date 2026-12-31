@@ -201,8 +201,19 @@ export function subscribeToAdminQuotes(
   );
 }
 
-function isPublishableImageUrl(src: string): boolean {
+function isBrittleBundledAssetUrl(src: string): boolean {
   if (!src) return false;
+  if (src.startsWith('./assets/')) return true;
+  if (src.includes('/assets/hero_industrial_watermark_')) return true;
+  if (src.includes('/assets/cat_engineering_services_')) return true;
+  if (src.includes('/assets/cat_industrial_supplies_')) return true;
+  if (src.includes('/assets/service_heat_exchanger_')) return true;
+  if (src.includes('/assets/service_babbitt_bearing_')) return true;
+  return false;
+}
+
+function isPublishableImageUrl(src: string): boolean {
+  if (!src || isBrittleBundledAssetUrl(src)) return false;
   if (src.startsWith('data:image/')) return true;
   if (src.startsWith('https://') || src.startsWith('http://')) return true;
   if (src.startsWith('./')) return true;
@@ -236,9 +247,15 @@ export async function loadPublicSiteSettings(): Promise<Partial<CompanySettings>
       'watermarkImage',
     ];
     for (const key of stringFields) {
-      if (typeof raw[key] === 'string' && (key !== 'logoImage' && key !== 'watermarkImage' ? true : raw[key].length > 0)) {
-        (patch as Record<string, unknown>)[key] = raw[key];
+      const value = raw[key];
+      if (typeof value !== 'string') continue;
+      if (key === 'logoImage' || key === 'watermarkImage') {
+        if (value.length > 0 && !isBrittleBundledAssetUrl(value)) {
+          (patch as Record<string, unknown>)[key] = value;
+        }
+        continue;
       }
+      (patch as Record<string, unknown>)[key] = value;
     }
     if (Array.isArray(raw.mobileNumbers)) {
       patch.mobileNumbers = raw.mobileNumbers.filter((v): v is string => typeof v === 'string');
