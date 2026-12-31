@@ -44,6 +44,7 @@ export function NewsTicker({ lang, announcements, onOpenAnnouncements }: NewsTic
 
   return (
     <div
+      data-marasi-ticker="true"
       className="no-print bg-[#141413] text-[#F8F8F6] border-b border-white/10 h-10 flex items-center overflow-hidden select-none"
       role="region"
       aria-label={isEn ? 'Latest news and announcements' : 'شريط الأخبار والأحداث'}

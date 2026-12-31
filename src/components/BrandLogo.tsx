@@ -48,7 +48,7 @@ export function BrandLogo({
           className={`${sizeClass} object-contain shrink-0 mix-blend-multiply brightness-[1.12] contrast-[1.18]`}
         />
       ) : isFooter ? (
-        <span className="inline-flex items-center justify-center rounded-lg bg-white p-1 shadow-sm shrink-0">
+        <span className="marasi-logo-plate inline-flex items-center justify-center rounded-lg bg-white p-1 shadow-sm shrink-0">
           <img
             src={logoSrc}
             alt={title}
@@ -64,7 +64,7 @@ export function BrandLogo({
           className={`${sizeClass} object-contain shrink-0 brightness-[1.08] contrast-[1.12]`}
         />
       ) : (
-        <span className="inline-flex items-center justify-center rounded-md border border-[#E2E2DC] bg-white p-0.5 shrink-0">
+        <span className="marasi-logo-plate inline-flex items-center justify-center rounded-md border border-[#E2E2DC] bg-white p-0.5 shrink-0">
           <img
             src={logoSrc}
             alt={title}
@@ -80,7 +80,7 @@ export function BrandLogo({
             ? 'rounded-lg border border-[#E2E2DC] bg-white/85 text-[#2F4838]'
             : isFooter
               ? 'rounded-lg bg-white/10 border border-white/20 text-[#C5D5CA]'
-              : 'rounded-md bg-white border border-[#E2E2DC] text-[#2F4838]'
+              : 'marasi-logo-plate rounded-md bg-white border border-[#E2E2DC] text-[#2F4838]'
         }`}
         aria-hidden="true"
       >

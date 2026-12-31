@@ -207,6 +207,171 @@
   animation: marasi-intro-caption 0.75s cubic-bezier(0.22, 1, 0.36, 1) 1.35s both;
 }
 
+/* ============================================================
+   Warm-Obsidian Dark Mode (toggled via html.dark)
+   Keeps A4 quotation PDF preview (#marasi-a4-print-root),
+   logo white plates (.marasi-logo-plate), and intro splash light.
+   ============================================================ */
+html.dark {
+  color-scheme: dark;
+  background-color: #111312;
+  color: #f2f2ed;
+}
+
+html.dark body {
+  background-color: #111312;
+  color: #f2f2ed;
+}
+
+@layer utilities {
+  /* Primary Canvas (#F8F8F6) */
+  html.dark .bg-\[\#F8F8F6\]:not(#marasi-a4-print-root):not(#marasi-a4-print-root *):not(.marasi-keep-light):not(.marasi-keep-light *) {
+    background-color: #111312;
+  }
+  html.dark .bg-\[\#F8F8F6\]\/95:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    background-color: rgba(17, 19, 18, 0.94);
+  }
+  html.dark .bg-\[\#F8F8F6\]\/70:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    background-color: rgba(24, 27, 25, 0.85);
+  }
+  html.dark .hover\:bg-\[\#F8F8F6\]:hover:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    background-color: #202421;
+  }
+
+  /* Hero Gradient Scrim */
+  html.dark .from-\[\#F8F8F6\]\/72 {
+    --tw-gradient-from: rgba(17, 19, 18, 0.82);
+  }
+  html.dark .via-\[\#F8F8F6\]\/62 {
+    --tw-gradient-via: rgba(17, 19, 18, 0.74);
+  }
+  html.dark .to-\[\#F8F8F6\] {
+    --tw-gradient-to: #111312;
+  }
+
+  /* Elevated Surface (bg-white) */
+  html.dark .bg-white:not(#marasi-a4-print-root):not(#marasi-a4-print-root *):not(.marasi-keep-light):not(.marasi-keep-light *):not(.marasi-logo-plate) {
+    background-color: #181b19;
+  }
+  html.dark .bg-white\/85:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    background-color: rgba(24, 27, 25, 0.9);
+  }
+  html.dark .hover\:bg-white:hover:not(#marasi-a4-print-root):not(#marasi-a4-print-root *):not(.marasi-logo-plate) {
+    background-color: #202522;
+  }
+
+  /* Studio / Secondary Surfaces */
+  html.dark .bg-\[\#F2F2EE\]:not(#marasi-a4-print-root):not(#marasi-a4-print-root *):not(.marasi-keep-light):not(.marasi-keep-light *) {
+    background-color: #202421;
+  }
+  html.dark .hover\:bg-\[\#F2F2EE\]:hover:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    background-color: #232824;
+  }
+  html.dark .bg-\[\#EFEFEC\]:not(#marasi-a4-print-root):not(#marasi-a4-print-root *):not(.marasi-keep-light):not(.marasi-keep-light *) {
+    background-color: #232824;
+  }
+  html.dark .hover\:bg-\[\#EFEFEC\]:hover:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    background-color: #2a302c;
+  }
+
+  /* Dark Surface Buttons vs Ticker/Footer */
+  html.dark .bg-\[\#141413\]:not(#marasi-a4-print-root):not(#marasi-a4-print-root *):not(footer):not([data-marasi-ticker="true"]) {
+    background-color: #2e4838;
+  }
+  html.dark .bg-\[\#141413\]\/90:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    background-color: rgba(46, 72, 56, 0.94);
+  }
+  html.dark .hover\:bg-\[\#141413\]:hover:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    background-color: #3a5b47;
+  }
+  html.dark footer.bg-\[\#141413\],
+  html.dark [data-marasi-ticker="true"].bg-\[\#141413\] {
+    background-color: #0b0d0c;
+  }
+
+  /* Brand Accent Green */
+  html.dark .bg-\[\#2F4838\]:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    background-color: #375a45;
+  }
+  html.dark .hover\:bg-\[\#2F4838\]:hover:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    background-color: #426b52;
+  }
+  html.dark .hover\:bg-\[\#24382B\]:hover:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    background-color: #2b4535;
+  }
+  html.dark .bg-\[\#2F4838\]\/12:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    background-color: rgba(139, 191, 160, 0.16);
+  }
+
+  /* Text Hierarchy */
+  html.dark .text-\[\#141413\]:not(#marasi-a4-print-root):not(#marasi-a4-print-root *):not(.marasi-keep-light):not(.marasi-keep-light *) {
+    color: #f2f2ed;
+  }
+  html.dark .hover\:text-\[\#141413\]:hover:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    color: #ffffff;
+  }
+  html.dark .text-\[\#5F5F59\]:not(#marasi-a4-print-root):not(#marasi-a4-print-root *):not(.marasi-keep-light):not(.marasi-keep-light *) {
+    color: #a9aea7;
+  }
+  html.dark .text-\[\#8E8D87\]:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    color: #8f958d;
+  }
+  html.dark .text-\[\#2F4838\]:not(#marasi-a4-print-root):not(#marasi-a4-print-root *):not(.marasi-logo-plate *) {
+    color: #8ec3a3;
+  }
+
+  /* Borders & Hairlines */
+  html.dark .border-\[\#E2E2DC\]:not(#marasi-a4-print-root):not(#marasi-a4-print-root *):not(.marasi-keep-light):not(.marasi-keep-light *) {
+    border-color: #2b312d;
+  }
+  html.dark .border-\[\#D4D4CC\]:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    border-color: #3a423d;
+  }
+  html.dark .hover\:border-\[\#141413\]:hover:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    border-color: #8ec3a3;
+  }
+  html.dark .bg-\[\#C9C8C0\]:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    background-color: #4d5650;
+  }
+
+  /* Danger / Warning States */
+  html.dark .text-\[\#991B1B\]:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    color: #f87171;
+  }
+  html.dark .bg-\[\#FEF2F2\]:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    background-color: #2b1616;
+  }
+  html.dark .hover\:bg-\[\#FEF2F2\]:hover:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    background-color: #381c1c;
+  }
+  html.dark .border-\[\#FECACA\]:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    border-color: #632828;
+  }
+  html.dark .hover\:border-\[\#FECACA\]:hover:not(#marasi-a4-print-root):not(#marasi-a4-print-root *) {
+    border-color: #823535;
+  }
+
+  /* Crisp white circular medallion behind the Hero logo in dark mode */
+  html.dark [data-marasi-hero-logo="true"] img {
+    background-color: #ffffff;
+    border-radius: 9999px;
+    padding: 14px;
+    mix-blend-mode: normal;
+    box-shadow: 0 12px 38px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.16);
+  }
+
+  /* Subtle dark mode hero watermark contrast */
+  html.dark #top img[alt=""] {
+    opacity: 0.12;
+  }
+
+  /* Form controls placeholder legibility */
+  html.dark input::placeholder,
+  html.dark textarea::placeholder {
+    color: #7c827b;
+  }
+}
+
 /* Official A4 Quotation Print Layout */
 @page {
   size: A4 portrait;
@@ -214,6 +379,15 @@
 }
 
 @media print {
+  html,
+  html.dark,
+  body,
+  html.dark body {
+    color-scheme: light !important;
+    background: #ffffff !important;
+    color: #141413 !important;
+  }
+
   body * {
     visibility: hidden !important;
   }

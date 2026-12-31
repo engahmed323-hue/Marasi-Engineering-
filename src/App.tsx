@@ -75,6 +75,7 @@ const STORAGE_KEYS = {
   adminPin: 'marasi_admin_pin_v1',
   adminPinConfig: 'marasi_admin_pin_hash_v1',
   introAudio: 'marasi_intro_audio_v1',
+  theme: 'marasi_theme_v1',
 };
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -103,6 +104,13 @@ export default function App() {
     }
   });
   const isEn = lang === 'en';
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.theme) === 'dark';
+    } catch {
+      return false;
+    }
+  });
 
   const [settings, setSettings] = useState<CompanySettings>(() => {
     const saved = readStorage<unknown>(STORAGE_KEYS.settings, {});
@@ -228,6 +236,16 @@ export default function App() {
       // ignore
     }
   }, [lang, settings.companyNameAr, settings.companyNameEn]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', isDarkMode);
+    document.documentElement.style.colorScheme = isDarkMode ? 'dark' : 'light';
+    try {
+      localStorage.setItem(STORAGE_KEYS.theme, isDarkMode ? 'dark' : 'light');
+    } catch {
+      // ignore
+    }
+  }, [isDarkMode]);
 
   useEffect(() => writeStorage(STORAGE_KEYS.settings, settings), [settings]);
   useEffect(() => writeStorage(STORAGE_KEYS.introAudio, introAudio), [introAudio]);
@@ -986,6 +1004,8 @@ export default function App() {
         onOpenCustomItem={() => setIsCustomItemOpen(true)}
         onOpenRfq={() => setIsRfqOpen(true)}
         onToggleLanguage={() => setLang((prev) => (prev === 'ar' ? 'en' : 'ar'))}
+        isDarkMode={isDarkMode}
+        onToggleDarkMode={() => setIsDarkMode((prev) => !prev)}
         onOpenAdminEntry={() => {
           if (isAdmin) {
             setIsAdminOpen(true);

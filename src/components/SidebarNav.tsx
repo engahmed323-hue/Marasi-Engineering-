@@ -9,7 +9,9 @@ import {
   Lock,
   Megaphone,
   Menu,
+  Moon,
   PlusCircle,
+  Sun,
   X,
 } from 'lucide-react';
 import { CompanySettings, Language, MainCategory } from '../types/store';
@@ -35,6 +37,8 @@ interface SidebarNavProps {
   onOpenCustomItem: () => void;
   onOpenRfq: () => void;
   onToggleLanguage: () => void;
+  isDarkMode: boolean;
+  onToggleDarkMode: () => void;
   onOpenAdminEntry: () => void;
 }
 
@@ -56,6 +60,8 @@ export function SidebarNav({
   onOpenCustomItem,
   onOpenRfq,
   onToggleLanguage,
+  isDarkMode,
+  onToggleDarkMode,
   onOpenAdminEntry,
 }: SidebarNavProps) {
   const isEn = lang === 'en';
@@ -277,6 +283,51 @@ export function SidebarNav({
       <div className="px-3.5 py-4 border-t border-[#E2E2DC] space-y-2 bg-[#F8F8F6]/70">
         <button
           type="button"
+          onClick={onToggleDarkMode}
+          aria-pressed={isDarkMode}
+          aria-label={
+            isDarkMode
+              ? isEn
+                ? 'Switch to light mode'
+                : 'التبديل إلى الوضع النهاري'
+              : isEn
+                ? 'Switch to dark mode'
+                : 'تفعيل الوضع الليلي'
+          }
+          className="w-full flex items-center justify-between px-3.5 py-2 rounded-sm border border-[#E2E2DC] bg-white text-xs font-semibold text-[#141413] hover:border-[#141413] transition-colors cursor-pointer"
+        >
+          <span className="flex items-center gap-2">
+            {isDarkMode ? (
+              <Sun className="w-3.5 h-3.5 text-[#C8A15A]" strokeWidth={1.75} />
+            ) : (
+              <Moon className="w-3.5 h-3.5 text-[#5F5F59]" strokeWidth={1.75} />
+            )}
+            <span>
+              {isDarkMode
+                ? isEn
+                  ? 'Light Mode'
+                  : 'الوضع النهاري'
+                : isEn
+                  ? 'Dark Mode'
+                  : 'الوضع الليلي'}
+            </span>
+          </span>
+          <span
+            className={`w-7 h-4 rounded-full relative transition-colors shrink-0 ${
+              isDarkMode ? 'bg-[#375A45]' : 'bg-[#D4D4CC]'
+            }`}
+            aria-hidden="true"
+          >
+            <span
+              className={`marasi-keep-light absolute top-0.5 w-3 h-3 rounded-full bg-white shadow-xs transition-all duration-200 ${
+                isDarkMode ? 'end-0.5' : 'start-0.5'
+              }`}
+            />
+          </span>
+        </button>
+
+        <button
+          type="button"
           onClick={onToggleLanguage}
           aria-label={isEn ? 'Switch to Arabic' : 'التحويل إلى اللغة الإنجليزية'}
           className="w-full flex items-center justify-between px-3.5 py-2 rounded-sm border border-[#E2E2DC] bg-white text-xs font-semibold text-[#141413] hover:border-[#141413] transition-colors cursor-pointer"
@@ -338,20 +389,44 @@ export function SidebarNav({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenRfq}
-          aria-label={
-            isEn
-              ? `Open quotation request list, ${rfqCount} items`
-              : `فتح طلب عرض السعر، عدد البنود ${rfqCount}`
-          }
-          className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#141413] text-white text-xs font-medium rounded-sm hover:bg-[#2F4838] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <ClipboardList className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-          <span>{isEn ? 'RFQ' : 'الطلب'}</span>
-          <span className="tabular-nums opacity-90">({rfqCount})</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={onToggleDarkMode}
+            aria-pressed={isDarkMode}
+            aria-label={
+              isDarkMode
+                ? isEn
+                  ? 'Switch to light mode'
+                  : 'التبديل إلى الوضع النهاري'
+                : isEn
+                  ? 'Switch to dark mode'
+                  : 'تفعيل الوضع الليلي'
+            }
+            className="p-2 rounded-sm border border-[#E2E2DC] bg-white text-[#141413] hover:border-[#141413] transition-colors cursor-pointer shrink-0"
+          >
+            {isDarkMode ? (
+              <Sun className="w-4 h-4 text-[#C8A15A]" strokeWidth={1.75} />
+            ) : (
+              <Moon className="w-4 h-4" strokeWidth={1.75} />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenRfq}
+            aria-label={
+              isEn
+                ? `Open quotation request list, ${rfqCount} items`
+                : `فتح طلب عرض السعر، عدد البنود ${rfqCount}`
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#141413] text-white text-xs font-medium rounded-sm hover:bg-[#2F4838] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <ClipboardList className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+            <span>{isEn ? 'RFQ' : 'الطلب'}</span>
+            <span className="tabular-nums opacity-90">({rfqCount})</span>
+          </button>
+        </div>
       </header>
 
       {/* Desktop Fixed Start-Side Tree Sidebar (Right in Arabic RTL, Left in English LTR) */}
